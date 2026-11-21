@@ -1,0 +1,84 @@
+{
+  "drivability": [
+    "free",
+    "slow",
+    "constrained",
+    "blocked",
+    "unknown"
+  ],
+  "hazard": [
+    "construction",
+    "parked_vehicle",
+    "broken_vehicle",
+    "pedestrian_crowd",
+    "animal",
+    "debris",
+    "pothole",
+    "water",
+    "snow_ice",
+    "vegetation",
+    "barrier",
+    "narrow_passage",
+    "blind_corner",
+    "intersection_conflict",
+    "oncoming_traffic",
+    "other"
+  ],
+  "illumination": [
+    "day",
+    "dusk",
+    "night",
+    "dawn"
+  ],
+  "lane_keeping": [
+    "centered",
+    "left_deviation",
+    "right_deviation",
+    "not_applicable"
+  ],
+  "participant": [
+    "car",
+    "truck_bus",
+    "pedestrian",
+    "cyclist",
+    "motorcyclist",
+    "other"
+  ],
+  "suggestion": [
+    "go straight",
+    "slow down",
+    "stop",
+    "turn left",
+    "turn right"
+  ],
+  "traffic_light": [
+    "absent",
+    "red",
+    "yellow",
+    "green",
+    "flashing"
+  ],
+  "traffic_sign": [
+    "speed_limit",
+    "stop",
+    "yield",
+    "no_entry",
+    "no_parking",
+    "warning",
+    "construction",
+    "school_zone",
+    "pedestrian_crossing",
+    "signal_ahead",
+    "lane_merge",
+    "one_way",
+    "height_limit",
+    "other"
+  ],
+  "weather": [
+    "sunny",
+    "cloudy",
+    "rainy",
+    "foggy",
+    "snowy"
+  ]
+}

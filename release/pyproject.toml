@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "uniscp"
+version = "1.0.0"
+description = "UniSCP benchmark generation and evaluation code for FusionXDrive"
+requires-python = ">=3.9"
+dependencies = ["numpy>=1.21"]
+
+[project.optional-dependencies]
+test = ["pytest>=7.0"]
+bert = ["bert-score>=0.3.0"]
+
+[tool.setuptools]
+packages = ["uniscp", "uniscp.eval"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
