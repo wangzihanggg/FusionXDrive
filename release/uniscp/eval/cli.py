@@ -49,7 +49,7 @@ def main(argv=None):
     parser.add_argument("--gt", required=True, help="ground-truth benchmark JSONL")
     parser.add_argument("--pred", required=True, help="prediction JSONL (or JSON list)")
     parser.add_argument("--out", default="report.json", help="output report path")
-    parser.add_argument("--tau", type=float, default=0.5, help="ROUGE-L threshold for ADE@tau")
+    parser.add_argument("--tau", type=float, default=0.70, help="ROUGE-L threshold for ADE@tau")
     parser.add_argument("--lateral-accel", type=float, default=4.0)
     parser.add_argument("--jerk", type=float, default=5.0)
     parser.add_argument("--curvature", type=float, default=0.3)

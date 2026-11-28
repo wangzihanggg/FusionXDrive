@@ -27,7 +27,7 @@ pip install -e ".[test]"    # + pytest
 ```bash
 python scripts/make_annotation_demo.py --out examples/annotation_demo   # adapt -> annotate -> build -> evaluate
 python scripts/make_demo.py --out examples/demo                         # build -> evaluate
-python -m pytest -q                                                     # 157 tests
+python -m pytest -q                                                     # 162 tests
 ```
 
 Both demos synthesize their inputs and can be run as-is.
@@ -150,14 +150,18 @@ python -m uniscp.build \
    resampled at `t = 0.5 … 4.0 s` (8 points, 4 s horizon, Eq. 20). Frames without
    full horizon coverage are dropped and counted.
 2. **Splits** — sequence-level union-find over shared `route` / `session`, then a
-   seeded frame-proportional allocation (default 70/15/15).
+   seeded frame-proportional allocation. Defaults are the Table 1 proportions
+   (57.9 / 20.0 / 22.1 %). The build writes `splits-<version>.json`
+   (sequence → split), and `--split-file` reuses that mapping instead of
+   re-deriving it, so a fresh checkout reproduces the published partitions.
 3. **Anchors** — deterministic K-means++ (8 anchors, training split only) over
    flattened 8×2 trajectories; each anchor mapped to the action vocabulary.
 4. **Audit sample** — stratified review set (1200 frames) with fog/snow/night
    oversampled to at least 100 frames each.
 5. **Release artifacts** — sorted JSONL, `manifest-<version>.json` (sha256 per
-   file, seed, ratios, k, vocab hash), `stats-<version>.json` (Table 1 counts,
-   split×subset matrix), class distributions, anchors, review ids.
+   file, seed, ratios, k, vocab hash), `splits-<version>.json`,
+   `stats-<version>.json` (Table 1 counts, split×subset matrix), class
+   distributions, anchors, review ids.
 6. **Validation** — schema check, duplicate ids and split leakage abort the build.
 
 Same raw root + seed + version produce byte-identical JSONL.
@@ -168,7 +172,7 @@ Same raw root + seed + version produce byte-identical JSONL.
 python -m uniscp.eval.cli \
   --gt   release/uniscp-1.0.0/uniscp-1.0.0.jsonl \
   --pred predictions.jsonl \
-  --out  report.json --tau 0.5
+  --out  report.json --tau 0.70
 ```
 
 Prediction record (JSONL or JSON list):
@@ -196,7 +200,7 @@ curvature ≤ 0.3 m⁻¹).
 ## 5. Tests
 
 ```bash
-python -m pytest -q      # 157 tests
+python -m pytest -q      # 162 tests
 ```
 
 Annotation and adapters (79 tests): coordinate geometry and projection, voxel clustering and
@@ -213,10 +217,12 @@ generation determinism, every metric against hand-computed values, CLI contracts
 
 ## Notes
 
-* Comfort thresholds follow the NAVSIM/PDMS convention (Supplementary S2) and are
-  configurable via `--lateral-accel`, `--jerk`, `--curvature`,
-  `planning.DEFAULT_THRESHOLDS`.
-* τ for `ADE@τ` defaults to 0.5 and is configurable via `--tau`.
+* Comfort uses the Supplementary S2 thresholds — |lateral accel| ≤ 4.89 m/s²,
+  |longitudinal jerk| ≤ 4.13 m/s³, curvature ≤ 0.20 m⁻¹ — and differentiates a
+  10 Hz cubic-spline resampling of the 8 waypoints (pure NumPy, no SciPy).
+  `--lateral-accel`, `--jerk`, `--curvature` and `planning.DEFAULT_THRESHOLDS`
+  override them.
+* τ for `ADE@τ` defaults to 0.70 (`--tau`), matching Eq. 22.
 * `configs/vocab_default.json` holds the canonical vocabulary matching the
   published class counts (5/4/5/14/6/16/5/4/5, absence encoded as `none`).
 * CIDEr is reported on the standard 0–10 scale (identical caption ≈ 10).

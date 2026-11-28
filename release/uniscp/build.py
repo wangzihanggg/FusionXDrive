@@ -171,13 +171,35 @@ def write_json(path, payload):
         handle.write("\n")
 
 
+def _load_split_map(path):
+    with open(path, "r", encoding="utf-8") as handle:
+        payload = json.load(handle)
+    mapping = payload.get("sequences", payload)
+    if not isinstance(mapping, dict):
+        raise ValueError("%s: split file must contain a sequence -> split mapping" % path)
+    unknown = sorted(set(mapping.values()) - {"train", "val", "test"})
+    if unknown:
+        raise ValueError("%s: unknown split values %s" % (path, unknown))
+    return mapping
+
+
 def build_benchmark(raw_root, out_dir, vocab_path=None, version="1.0.0", seed=0,
-                    ratios=(0.70, 0.15, 0.15), k_anchors=8, review_size=1200,
-                    created_at=None):
+                    ratios=(0.579, 0.200, 0.221), k_anchors=8, review_size=1200,
+                    created_at=None, split_file=None):
     vocab = load_vocab(vocab_path)
     sequences = load_raw_root(raw_root)
     records, dropped = build_records(sequences, vocab)
-    assignment, components = assign_record_splits(records, sequences, ratios, seed)
+    if split_file:
+        mapping = _load_split_map(split_file)
+        missing = sorted({"%s/%s" % (record["subset"], record["sequence"]) for record in records}
+                         - set(mapping))
+        if missing:
+            raise ValueError("split file is missing %d sequences (first: %s)" % (len(missing), missing[0]))
+        for record in records:
+            record["split"] = mapping["%s/%s" % (record["subset"], record["sequence"])]
+        assignment, components = {}, {}
+    else:
+        assignment, components = assign_record_splits(records, sequences, ratios, seed)
     fitted, anchors = attach_anchors(records, k=k_anchors, seed=seed)
     records.sort(key=lambda record: (record["subset"], record["sequence"], record["frame_idx"]))
 
@@ -200,6 +222,16 @@ def build_benchmark(raw_root, out_dir, vocab_path=None, version="1.0.0", seed=0,
     with open(data_path, "w", encoding="utf-8") as handle:
         for record in records:
             handle.write(json.dumps(record, sort_keys=True) + "\n")
+
+    splits_path = os.path.join(out_dir, "splits-%s.json" % version)
+    write_json(splits_path, {
+        "version": version,
+        "seed": seed,
+        "ratios": list(ratios),
+        "sequences": {("%s/%s" % (record["subset"], record["sequence"])): record["split"]
+                      for record in records},
+        "components": dict(sorted(assignment.items())),
+    })
 
     review_ids = [records[i]["sample_id"] for i in stratified_review_sample(records, n=review_size, seed=seed)]
     stats = benchmark_stats(records)
@@ -251,6 +283,7 @@ def build_benchmark(raw_root, out_dir, vocab_path=None, version="1.0.0", seed=0,
         "stats_file": "stats-%s.json" % version,
         "data_file": os.path.basename(data_path),
         "files": files,
+        "splits_file": "splits-%s.json" % version,
         "component_assignment": dict(sorted(assignment.items())),
         "num_components": len(components),
     }
@@ -267,7 +300,9 @@ def main(argv=None):
     parser.add_argument("--vocab", default=None)
     parser.add_argument("--version", default="1.0.0")
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--ratios", type=float, nargs=3, default=(0.70, 0.15, 0.15))
+    parser.add_argument("--ratios", type=float, nargs=3, default=(0.579, 0.200, 0.221))
+    parser.add_argument("--split-file", default=None,
+                        help="reuse a sequence -> split mapping instead of re-deriving it")
     parser.add_argument("--k-anchors", type=int, default=8)
     parser.add_argument("--review-size", type=int, default=1200)
     parser.add_argument("--created-at", default=None)
@@ -282,6 +317,7 @@ def main(argv=None):
         k_anchors=args.k_anchors,
         review_size=args.review_size,
         created_at=args.created_at,
+        split_file=args.split_file,
     )
     print(json.dumps({key: manifest[key] for key in ("version", "num_records", "num_sequences", "data_file")},
                      indent=2, sort_keys=True))

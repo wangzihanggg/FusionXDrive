@@ -33,6 +33,7 @@ def test_evaluate_perfect_predictions(tmp_path):
     assert summary["captioning"]["CIDEr"] == pytest.approx(10.0, abs=1e-6)
     assert summary["planning"]["ADE"] == pytest.approx(0.0)
     assert summary["joint"]["ADE@tau"] == pytest.approx(0.0)
+    assert summary["joint"]["tau"] == pytest.approx(0.70)
     assert set(report["per_subset"]) == {"city", "rural"}
     assert len(report["per_sample"]) == 4
     assert "all" in format_table(report)

@@ -3,10 +3,52 @@ import math
 import numpy as np
 
 DEFAULT_THRESHOLDS = {
-    "lateral_accel": 4.0,
-    "longitudinal_jerk": 5.0,
-    "curvature": 0.3,
+    "lateral_accel": 4.89,
+    "longitudinal_jerk": 4.13,
+    "curvature": 0.20,
 }
+
+RESAMPLE_HZ = 10.0
+
+
+def _natural_cubic_spline(times, values, grid):
+    times = np.asarray(times, dtype=float)
+    values = np.asarray(values, dtype=float)
+    n = len(times)
+    if n < 3:
+        return np.interp(grid, times, values)
+    h = np.diff(times)
+    interior = n - 2
+    lower = np.zeros(interior)
+    diag = np.zeros(interior)
+    upper = np.zeros(interior)
+    rhs = np.zeros(interior)
+    for index in range(interior):
+        diag[index] = 2.0 * (h[index] + h[index + 1])
+        rhs[index] = 6.0 * ((values[index + 2] - values[index + 1]) / h[index + 1]
+                            - (values[index + 1] - values[index]) / h[index])
+        if index > 0:
+            lower[index] = h[index]
+        if index < interior - 1:
+            upper[index] = h[index + 1]
+    for index in range(1, interior):
+        factor = lower[index] / diag[index - 1]
+        diag[index] -= factor * upper[index - 1]
+        rhs[index] -= factor * rhs[index - 1]
+    second = np.zeros(n)
+    second[-2] = rhs[-1] / diag[-1]
+    for index in range(interior - 2, -1, -1):
+        second[index + 1] = (rhs[index] - upper[index] * second[index + 2]) / diag[index]
+
+    grid = np.asarray(grid, dtype=float)
+    interval = np.clip(np.searchsorted(times, grid) - 1, 0, n - 2)
+    span = h[interval]
+    left = times[interval + 1] - grid
+    right = grid - times[interval]
+    return (second[interval] * left ** 3 / (6.0 * span)
+            + second[interval + 1] * right ** 3 / (6.0 * span)
+            + (values[interval] - second[interval] * span ** 2 / 6.0) * left / span
+            + (values[interval + 1] - second[interval + 1] * span ** 2 / 6.0) * right / span)
 
 
 def ade(prediction, target):
@@ -52,9 +94,16 @@ def l2_at(prediction, target, seconds, dt=0.5):
     return float(np.linalg.norm(pred[index] - gt[index]))
 
 
-def comfort(prediction, dt=0.5, thresholds=None):
+def comfort(prediction, dt=None, thresholds=None, spacing=0.5, hz=None):
     thresholds = dict(DEFAULT_THRESHOLDS, **(thresholds or {}))
-    points = np.vstack([np.zeros((1, 2)), np.asarray(prediction, dtype=float)])
+    dt = dt if dt is not None else 1.0 / (hz or RESAMPLE_HZ)
+    prediction = np.asarray(prediction, dtype=float)
+    knots = np.arange(1, len(prediction) + 1, dtype=float) * spacing
+    knots = np.concatenate([[0.0], knots])
+    values = np.vstack([np.zeros((1, 2)), prediction])
+    grid = np.arange(0.0, knots[-1] + 1e-9, dt)
+    points = np.stack([_natural_cubic_spline(knots, values[:, 0], grid),
+                       _natural_cubic_spline(knots, values[:, 1], grid)], axis=1)
     velocity = np.diff(points, axis=0) / dt
     speed = np.linalg.norm(velocity, axis=1)
     heading = np.unwrap(np.arctan2(velocity[:, 1], velocity[:, 0]))
@@ -112,7 +161,8 @@ def _mean_min_ade(gt_records, pred_records):
     return sum(values) / len(values) if values else None
 
 
-def planning_report(gt_records, pred_records, rouge_scores=None, tau=0.5, thresholds=None, dt=0.5):
+def planning_report(gt_records, pred_records, rouge_scores=None, tau=0.70, thresholds=None,
+                    dt=0.5, comfort_dt=None):
     errors, fdes, weighted, comfort_scores = [], [], [], []
     l2_buckets = {1.0: [], 2.0: [], 3.0: []}
     for gt, pred in zip(gt_records, pred_records):
@@ -122,7 +172,7 @@ def planning_report(gt_records, pred_records, rouge_scores=None, tau=0.5, thresh
         errors.append(ade(best, target))
         fdes.append(fde(best, target))
         weighted.append(weighted_ade(best, target))
-        comfort_scores.append(comfort(best, dt=dt, thresholds=thresholds)["score"])
+        comfort_scores.append(comfort(best, dt=comfort_dt, thresholds=thresholds, spacing=dt)["score"])
         for seconds in l2_buckets:
             l2_buckets[seconds].append(l2_at(best, target, seconds, dt=dt))
     report = {

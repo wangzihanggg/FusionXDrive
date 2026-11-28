@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from uniscp.eval.planning import (
+    DEFAULT_THRESHOLDS,
     ade,
     ade_at_tau,
     comfort,
@@ -70,8 +71,25 @@ def test_comfort_penalizes_zigzag():
 
 def test_comfort_thresholds_are_configurable():
     prediction = np.array([[5.0 * index, 2.0 * (-1) ** index] for index in range(1, 9)])
-    relaxed = comfort(prediction, thresholds={"curvature": 100.0, "lateral_accel": 100.0, "longitudinal_jerk": 100.0})
+    relaxed = comfort(prediction, thresholds={"curvature": 1e6, "lateral_accel": 1e6, "longitudinal_jerk": 1e6})
     assert relaxed["score"] == pytest.approx(1.0)
+
+
+def test_default_thresholds_match_supplementary():
+    assert DEFAULT_THRESHOLDS == {"lateral_accel": 4.89, "longitudinal_jerk": 4.13, "curvature": 0.20}
+
+
+def test_comfort_resamples_at_10hz():
+    times = np.arange(0.5, 4.01, 0.5)
+    speed, radius = 6.0, 40.0
+    omega = speed / radius
+    arc = np.stack([radius * np.sin(omega * times), -radius * (1 - np.cos(omega * times))], axis=1)
+    smooth = comfort(arc)
+    zigzag = comfort(np.array([[5.0 * index, 2.0 * (-1) ** index] for index in range(1, 9)]))
+    assert smooth["score"] == pytest.approx(1.0)
+    assert zigzag["score"] < 0.5
+    halved = comfort(arc, hz=5.0)
+    assert 0.0 <= halved["score"] <= 1.0
 
 
 def test_ade_at_tau_and_pearson():

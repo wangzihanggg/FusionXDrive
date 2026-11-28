@@ -66,6 +66,45 @@ def test_build_end_to_end(tmp_path):
     assert len(sample["waypoints"]) == 8
 
 
+def test_build_writes_split_file(tmp_path):
+    raw_root = make_raw_root(tmp_path, per_subset=2, frames=12)
+    out_dir = tmp_path / "split"
+    build_benchmark(str(raw_root), str(out_dir), seed=3, k_anchors=4, review_size=2)
+    splits = json.loads((out_dir / "splits-1.0.0.json").read_text())
+    assert set(splits["sequences"].values()) <= {"train", "val", "test"}
+    records = load_benchmark(str(out_dir / "uniscp-1.0.0.jsonl"))
+    for record in records:
+        key = "%s/%s" % (record["subset"], record["sequence"])
+        assert splits["sequences"][key] == record["split"]
+
+
+def test_build_reuses_split_file(tmp_path):
+    raw_root = make_raw_root(tmp_path, per_subset=2, frames=12)
+    first = tmp_path / "first"
+    build_benchmark(str(raw_root), str(first), seed=0, k_anchors=4, review_size=2)
+    split_file = str(first / "splits-1.0.0.json")
+    second = tmp_path / "second"
+    build_benchmark(str(raw_root), str(second), seed=99, k_anchors=4, review_size=2,
+                    split_file=split_file)
+    left = json.loads((first / "splits-1.0.0.json").read_text())["sequences"]
+    right = json.loads((second / "splits-1.0.0.json").read_text())["sequences"]
+    assert left == right
+
+
+def test_build_rejects_incomplete_split_file(tmp_path):
+    raw_root = make_raw_root(tmp_path, per_subset=2, frames=12)
+    out_dir = tmp_path / "partial"
+    build_benchmark(str(raw_root), str(out_dir), seed=0, k_anchors=4, review_size=2,
+                    split_file=None)
+    payload = json.loads((out_dir / "splits-1.0.0.json").read_text())
+    payload["sequences"].pop(next(iter(payload["sequences"])))
+    bad = tmp_path / "bad_splits.json"
+    bad.write_text(json.dumps(payload))
+    with pytest.raises(ValueError):
+        build_benchmark(str(raw_root), str(tmp_path / "bad"), seed=0, k_anchors=4, review_size=2,
+                        split_file=str(bad))
+
+
 def test_build_is_deterministic(tmp_path):
     raw_root = make_raw_root(tmp_path, per_subset=2, frames=12)
     first = build_benchmark(str(raw_root), str(tmp_path / "a"), seed=5, k_anchors=4, review_size=5)

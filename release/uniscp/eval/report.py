@@ -26,7 +26,7 @@ def pair_records(gt_records, pred_records):
     return paired_gt, paired_pred
 
 
-def evaluate(gt_records, pred_records, tau=0.5, thresholds=None, embed_fn=None, use_bertscore=False, dt=0.5):
+def evaluate(gt_records, pred_records, tau=0.70, thresholds=None, embed_fn=None, use_bertscore=False, dt=0.5):
     gt_records, pred_records = pair_records(gt_records, pred_records)
     rouge_scores = [
         rouge_l(caption_to_text(gt["caption"]), caption_to_text(canonicalize_caption(pred["caption"])))

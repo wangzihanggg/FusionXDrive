@@ -56,7 +56,7 @@ A multi-modal VLM for driving scene understanding and trajectory planning, fusin
 - **Two bridge variants**: Standard Q-Former + MoRo-Former (Mixture-of-Experts routing)
 - **Three-stage progressive training**: Captioning warm-up → Routing learning → Planner training
 - **LoRA fine-tuning**: Efficient LLM adaptation with minimal trainable parameters
-- **Multi-dataset support**: UNISCP（To be released）
+- **Multi-dataset support**: UniSCP (TJ4DRadSet / MSC-RAD4R / NTU4DRadLM)
 
 ## Project Structure
 
@@ -112,7 +112,7 @@ pip install -e .
 
 ### Data Preparation
 
-> **Note**: The UniSCP dataset is currently (to be released). The dataset structure below is provided for reference.
+> **Note**: The UniSCP benchmark is produced by the released pipeline under `release/`. The structure below is what that generator emits.
 
 Expected dataset structure under `UNISCP/`:
 
