@@ -6,7 +6,7 @@ import os
 
 import numpy as np
 
-from ..geometry import wrap_angle
+from ..geometry import quat_to_yaw, wrap_angle
 from ..vocab import VOCAB, load_vocab, nearest_entry
 
 ILLUMINATION = {"daytime": "day", "day": "day", "daylight": "day", "night": "night",
@@ -123,6 +123,58 @@ def read_gps_imu(path):
     return {"t": timestamps, "x": x, "y": y, "heading": heading}
 
 
+def _enu(lat, lon):
+    latitude0, longitude0 = lat[0], lon[0]
+    mean_latitude = np.radians((lat + latitude0) / 2.0)
+    x = np.radians(lon - longitude0) * 6371000.0 * np.cos(mean_latitude)
+    y = np.radians(lat - latitude0) * 6371000.0
+    return x, y
+
+
+def _course_heading(x, y):
+    dx, dy = np.diff(x), np.diff(y)
+    heading = np.arctan2(dy, dx)
+    heading = np.concatenate([[heading[0] if len(heading) else 0.0], heading])
+    for index in range(1, len(heading)):
+        if not np.isfinite(heading[index]) or (abs(dx[index - 1]) + abs(dy[index - 1]) < 1e-6):
+            heading[index] = heading[index - 1]
+    return np.array([wrap_angle(value) for value in heading])
+
+
+def read_pose_table(sequence_dir):
+    nav_dir = _subdir(sequence_dir, "4_NAVIGATION")
+    if nav_dir is None:
+        raise ValueError("%s: missing 4_NAVIGATION" % sequence_dir)
+    rows = None
+    for name in ("GT_ODOM.txt", "GPS_IMU.txt", "GPS.txt"):
+        path = os.path.join(nav_dir, name)
+        if not os.path.exists(path):
+            continue
+        candidate = np.loadtxt(path, comments="#", ndmin=2)
+        if candidate.shape[1] >= 6:
+            rows = candidate
+            source = name
+            break
+    if rows is None or rows.shape[0] < 2:
+        raise ValueError("%s: no usable pose table" % sequence_dir)
+    timestamps = rows[:, 1] + rows[:, 2] * 1e-9
+    order = np.argsort(timestamps)
+    rows, timestamps = rows[order], timestamps[order]
+    columns = rows.shape[1]
+    if columns >= 14:
+        yaw, lat, lon = rows[:, 3], rows[:, 6], rows[:, 7]
+        x, y = _enu(lat, lon)
+        heading = np.array([wrap_angle(0.5 * np.pi - np.radians(value)) for value in yaw])
+    elif columns == 10:
+        x, y = rows[:, 3], rows[:, 4]
+        heading = np.array([wrap_angle(quat_to_yaw(row[6], row[7], row[8], row[9])) for row in rows])
+    else:
+        lat, lon = rows[:, 3], rows[:, 4]
+        x, y = _enu(lat, lon)
+        heading = _course_heading(x, y)
+    return {"t": timestamps, "x": x, "y": y, "heading": heading, "source": source}
+
+
 def read_indexed_timestamps(path):
     table = {}
     with open(path, "r", encoding="utf-8") as handle:
@@ -169,13 +221,14 @@ def adapt_sequence(sequence_dir, subset, sequence, vocab=None, max_frames=None, 
         raise ValueError("%s: missing 2_LIDAR or 4_NAVIGATION" % sequence_dir)
     lidar_ts = read_indexed_timestamps(os.path.join(lidar_dir, "timestamp_lidar.txt"))
     image_ts = read_indexed_timestamps(os.path.join(image_dir, "timestamp_image_left.txt")) if image_dir else {}
-    poses = read_gps_imu(os.path.join(nav_dir, "GPS_IMU.txt"))
+    poses = read_pose_table(sequence_dir)
     captions = {}
     if caption_dir:
         for path in sorted(glob.glob(os.path.join(caption_dir, "*.json"))):
             captions[int(os.path.splitext(os.path.basename(path))[0])] = path
     image_items = sorted(image_ts.items())
     frames = []
+    skipped_captions = 0
     for order, (index, timestamp) in enumerate(sorted(lidar_ts.items())):
         if order % stride:
             continue
@@ -191,8 +244,12 @@ def adapt_sequence(sequence_dir, subset, sequence, vocab=None, max_frames=None, 
         caption_path = captions.get(caption_index)
         if caption_path is None:
             continue
-        with open(caption_path, "r", encoding="utf-8") as handle:
-            legacy = json.load(handle)
+        try:
+            with open(caption_path, "r", encoding="utf-8") as handle:
+                legacy = json.load(handle)
+        except (OSError, ValueError):
+            skipped_captions += 1
+            continue
         x, y, heading = _pose_at(poses, timestamp)
         frames.append({
             "frame_idx": int(index),
@@ -203,6 +260,7 @@ def adapt_sequence(sequence_dir, subset, sequence, vocab=None, max_frames=None, 
                 "image": os.path.abspath(image_path) if image_path else None,
             },
             "annotations": {"caption": canonical_caption_from_legacy(legacy, vocab)},
+            "flags": {"dynamic_participants": bool(((legacy.get("participants") or {}).get("objects")) or [])},
         })
     if len(frames) < 2:
         raise ValueError("%s: fewer than two aligned frames" % sequence_dir)
@@ -212,6 +270,7 @@ def adapt_sequence(sequence_dir, subset, sequence, vocab=None, max_frames=None, 
         "route": sequence,
         "session": sequence,
         "frames": frames,
+        "meta": {"skipped_captions": skipped_captions},
     }
 
 

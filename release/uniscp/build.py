@@ -90,7 +90,8 @@ def build_records(sequences, vocab, min_horizon_success=1.0):
             if waypoints is None or not is_valid_waypoints(waypoints):
                 dropped["no_future_coverage"] += 1
                 continue
-            caption = canonicalize_caption(frame.get("caption", {}), vocab)
+            raw_caption = frame.get("caption") or (frame.get("annotations") or {}).get("caption") or {}
+            caption = canonicalize_caption(raw_caption, vocab)
             if not caption["explanation"]:
                 dropped["empty_explanation"] += 1
                 continue

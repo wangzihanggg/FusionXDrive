@@ -11,6 +11,7 @@ from uniscp.annotate.adapters import (
     main,
     read_gps_imu,
     read_indexed_timestamps,
+    read_pose_table,
 )
 from uniscp.build import build_benchmark
 from uniscp.vocab import VOCAB
@@ -138,6 +139,37 @@ def test_read_indexed_timestamps(tmp_path):
     assert table[1] == pytest.approx(101.0)
 
 
+def test_read_pose_table_odometry_quaternion(tmp_path):
+    sequence = tmp_path / "CP"
+    nav = sequence / "4_NAVIGATION" / "4_NAVIGATION"
+    nav.mkdir(parents=True)
+    lines = []
+    for index in range(3):
+        x, y = 10.0 * index, 0.0
+        lines.append("%06d %d %09d %.6f %.6f %.6f 1.0 0.0 0.0 0.0" % (index, 100 + index, 0, x, y, 0.0))
+    (nav / "GT_ODOM.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (nav / "GPS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    table = read_pose_table(str(sequence))
+    assert table["source"] == "GT_ODOM.txt"
+    assert table["x"][-1] == pytest.approx(20.0)
+    assert abs(table["heading"][0]) < 1e-9
+
+
+def test_read_pose_table_latlon_course(tmp_path):
+    sequence = tmp_path / "RURAL"
+    nav = sequence / "4_NAVIGATION" / "4_NAVIGATION"
+    nav.mkdir(parents=True)
+    lines = []
+    for index in range(4):
+        lines.append("%06d %d %09d %.8f %.8f 10.0" % (index, 200 + index, 0,
+                                                      37.67000 + index * 1e-5, 128.70455))
+    (nav / "GPS.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    table = read_pose_table(str(sequence))
+    assert table["source"] == "GPS.txt"
+    assert table["y"][-1] > table["y"][0]
+    assert abs(table["heading"][0] - np.pi / 2) < 0.2
+
+
 def test_adapt_sequence_aligns_modalities(tmp_path):
     base = _write_sequence(tmp_path / "KUNSHAN", frames=6)
     sequence = adapt_sequence(str(base), "city", "KUNSHAN", vocab=VOCABULARY)
@@ -177,6 +209,9 @@ def test_adapt_root_manifest_and_build(tmp_path):
     annotated = annotate_root(str(out), str(tmp_path / "annotated"), config=AnnotationConfig(),
                               teacher=None, vocab_path=None)
     assert annotated["num_frames"] == 165
+    direct = build_benchmark(str(out), str(tmp_path / "release_direct"), version="direct",
+                             k_anchors=2, review_size=2)
+    assert direct["num_records"] == 60
     built = build_benchmark(str(tmp_path / "annotated"), str(tmp_path / "release"), version="1.0.0",
                             k_anchors=2, review_size=2)
     assert built["num_records"] == 45
