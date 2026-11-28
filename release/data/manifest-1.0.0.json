@@ -9,13 +9,14 @@
       "sha256": "4ac0efe0c8b5dbaecde9e46c257bbfb52782031fff20dd35fdbefd6a55b9b3c7"
     },
     "uniscp-1.0.0.jsonl": {
-      "bytes": 122852070,
-      "sha256": "cb4f3ac56ba43ebf6a6cae8e482a797f3a1ea39c717b1b20adff060332c6d872"
+      "bytes": 146409146,
+      "sha256": "fde80eb3d103dc162fcb5f2127e3dd5fadc1958de00d52e1b48da2f2b14a2572"
     }
   },
   "frames_with_dynamic_participants": 43092,
   "name": "UniSCP Benchmark",
   "paper": "FusionXDrive",
+  "path_convention": "sensors are relative to the dataset root (TJU4D/ , MSC_RADAR/ , NTU4DRADLM/)",
   "splits": {
     "test": 25261,
     "train": 66268,

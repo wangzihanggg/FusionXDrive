@@ -116,7 +116,7 @@ def build_records(sequences, vocab, min_horizon_success=1.0):
                 "frame_idx": int(frame["frame_idx"]),
                 "timestamp": round(t0, 6),
                 "split": None,
-                "sensors": frame.get("sensors", {}),
+                "sensors": frame.get("sensors") or frame.get("files") or {},
                 "caption": caption,
                 "waypoints": np.round(np.asarray(waypoints, dtype=float), 4).tolist(),
                 "waypoint_offsets": OFFSETS.tolist(),
