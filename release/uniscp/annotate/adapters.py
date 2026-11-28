@@ -50,6 +50,16 @@ def _map(value, table, vocabulary):
     return nearest_entry(value, vocabulary)
 
 
+def _has_dynamic_participants(payload):
+    participants = payload.get("participants") or {}
+    if participants.get("objects"):
+        return True
+    try:
+        return int(str(participants.get("count", "0")).strip()) > 0
+    except ValueError:
+        return False
+
+
 def canonical_caption_from_legacy(payload, vocab=None):
     vocab = vocab or VOCAB
     weather = payload.get("weather") or {}
@@ -211,7 +221,8 @@ def _pose_at(table, timestamp):
     return float(x), float(y), float(wrap_angle(heading))
 
 
-def adapt_sequence(sequence_dir, subset, sequence, vocab=None, max_frames=None, stride=1):
+def adapt_sequence(sequence_dir, subset, sequence, vocab=None, max_frames=None, stride=1,
+                   master="lidar"):
     vocab = vocab or VOCAB
     lidar_dir = _subdir(sequence_dir, "2_LIDAR")
     image_dir = _subdir(sequence_dir, "1_IMAGE")
@@ -227,40 +238,83 @@ def adapt_sequence(sequence_dir, subset, sequence, vocab=None, max_frames=None, 
         for path in sorted(glob.glob(os.path.join(caption_dir, "*.json"))):
             captions[int(os.path.splitext(os.path.basename(path))[0])] = path
     image_items = sorted(image_ts.items())
+    lidar_items = sorted(lidar_ts.items())
+    radar_items = sorted(read_indexed_timestamps(os.path.join(_subdir(sequence_dir, "3_RADAR"),
+                                                              "timestamp_radar.txt")).items()) \
+        if _subdir(sequence_dir, "3_RADAR") else []
     frames = []
     skipped_captions = 0
-    for order, (index, timestamp) in enumerate(sorted(lidar_ts.items())):
+    repaired_captions = 0
+    def _nearest_index(items, stamp):
+        if len(items) == 0:
+            return None
+        times = items[:, 0]
+        position = int(np.searchsorted(times, stamp))
+        candidates = [index for index in (position - 1, position) if 0 <= index < len(times)]
+        best = min(candidates, key=lambda index: abs(times[index] - stamp))
+        return int(items[best, 1])
+
+    def _as_array(items):
+        return np.asarray([[time, index] for index, time in items], dtype=float) if items else np.zeros((0, 2))
+
+    lidar_table = _as_array(lidar_items)
+    radar_table = _as_array(radar_items)
+    image_table = _as_array(image_items)
+    schedule = image_items if master == "image" else sorted(lidar_ts.items())
+    for order, (index, timestamp) in enumerate(schedule):
         if order % stride:
             continue
         if max_frames is not None and len(frames) >= max_frames:
             break
-        image_index = None
+        if master == "image":
+            image_index = index
+        else:
+            image_index = _nearest_index(image_table, timestamp)
         image_path = None
-        if image_items:
-            image_index = min(image_items, key=lambda item: abs(item[1] - timestamp))[0]
+        if image_index is not None and image_dir:
             candidate = os.path.join(image_dir, "LEFT", "%06d.png" % image_index)
             image_path = candidate if os.path.exists(candidate) else None
+        lidar_index = _nearest_index(lidar_table, timestamp)
+        if lidar_index is None:
+            lidar_index = index
+        radar_index = _nearest_index(radar_table, timestamp)
         caption_index = image_index if image_index in captions else index
         caption_path = captions.get(caption_index)
         if caption_path is None:
             continue
+        legacy = None
         try:
             with open(caption_path, "r", encoding="utf-8") as handle:
                 legacy = json.load(handle)
         except (OSError, ValueError):
-            skipped_captions += 1
-            continue
+            for back in range(1, 6):
+                alternative = captions.get(caption_index - back)
+                if alternative is None:
+                    continue
+                try:
+                    with open(alternative, "r", encoding="utf-8") as handle:
+                        legacy = json.load(handle)
+                    repaired_captions += 1
+                    break
+                except (OSError, ValueError):
+                    continue
+            if legacy is None:
+                skipped_captions += 1
+                continue
         x, y, heading = _pose_at(poses, timestamp)
         frames.append({
             "frame_idx": int(index),
             "timestamp": round(float(timestamp), 6),
             "pose": {"x": round(x, 4), "y": round(y, 4), "heading": round(heading, 6)},
             "files": {
-                "lidar": os.path.abspath(os.path.join(lidar_dir, "PCD", "%06d.pcd" % index)),
+                "lidar": os.path.abspath(os.path.join(lidar_dir, "PCD", "%06d.pcd" % lidar_index)),
                 "image": os.path.abspath(image_path) if image_path else None,
+                "radar": os.path.abspath(os.path.join(_subdir(sequence_dir, "3_RADAR"), "PCD",
+                                                      "%06d.pcd" % radar_index))
+                if radar_index is not None else None,
             },
             "annotations": {"caption": canonical_caption_from_legacy(legacy, vocab)},
-            "flags": {"dynamic_participants": bool(((legacy.get("participants") or {}).get("objects")) or [])},
+            "flags": {"dynamic_participants": _has_dynamic_participants(legacy)},
         })
     if len(frames) < 2:
         raise ValueError("%s: fewer than two aligned frames" % sequence_dir)
@@ -270,7 +324,7 @@ def adapt_sequence(sequence_dir, subset, sequence, vocab=None, max_frames=None, 
         "route": sequence,
         "session": sequence,
         "frames": frames,
-        "meta": {"skipped_captions": skipped_captions},
+        "meta": {"skipped_captions": skipped_captions, "repaired_captions": repaired_captions},
     }
 
 
@@ -282,7 +336,8 @@ def _sha256(path):
     return digest.hexdigest()
 
 
-def adapt_root(root, subset, out_root, vocab_path=None, max_frames=None, stride=1, pattern="*"):
+def adapt_root(root, subset, out_root, vocab_path=None, max_frames=None, stride=1, pattern="*",
+               master="lidar"):
     vocab = load_vocab(vocab_path)
     candidates = []
     for name in sorted(os.listdir(root)):
@@ -297,7 +352,8 @@ def adapt_root(root, subset, out_root, vocab_path=None, max_frames=None, stride=
     os.makedirs(os.path.join(out_root, subset), exist_ok=True)
     written = []
     for name, path in candidates:
-        sequence = adapt_sequence(path, subset, name, vocab=vocab, max_frames=max_frames, stride=stride)
+        sequence = adapt_sequence(path, subset, name, vocab=vocab, max_frames=max_frames,
+                                   stride=stride, master=master)
         target = os.path.join(out_root, subset, "%s.json" % name)
         with open(target, "w", encoding="utf-8") as handle:
             json.dump(sequence, handle, indent=2, sort_keys=True)

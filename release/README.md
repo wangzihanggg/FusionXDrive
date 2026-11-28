@@ -166,6 +166,15 @@ python -m uniscp.build \
 
 Same raw root + seed + version produce byte-identical JSONL.
 
+### Released metadata
+
+`release/data/` pins the 1.0.0 benchmark metadata: `manifest-1.0.0.json`
+(sha256 of every artifact), `stats-1.0.0.json` (114,463 frames — urban 48,815 /
+rural 30,677 / campus 34,971; train 66,268 / val 22,934 / test 25,261) and
+`splits-1.0.0.json` (19 sequence segments, 11 / 4 / 4). The record file
+`uniscp-1.0.0.jsonl` (112 MB) is regenerated with the pipeline; its checksum is
+recorded in the manifest.
+
 ## 4. Evaluation (§5.2)
 
 ```bash

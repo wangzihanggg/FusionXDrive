@@ -19,13 +19,13 @@ def test_build_end_to_end(tmp_path):
     manifest = build_benchmark(str(raw_root), str(out_dir), version="1.0.0", seed=0,
                                k_anchors=4, review_size=10)
 
-    assert manifest["num_records"] == 24
+    assert manifest["num_records"] == 72
     assert manifest["num_sequences"] == 6
 
     data_path = out_dir / "uniscp-1.0.0.jsonl"
     assert data_path.exists()
     records = load_benchmark(str(data_path))
-    assert len(records) == 24
+    assert len(records) == 72
     assert not any(check_leakage(records).values())
     assert {record["split"] for record in records} <= {"train", "val", "test"}
     assert all(record["anchor_id"] is not None for record in records)
@@ -33,16 +33,16 @@ def test_build_end_to_end(tmp_path):
                {"go straight", "slow down", "stop", "turn left", "turn right"} for record in records)
 
     manifest_on_disk = json.loads((out_dir / "manifest-1.0.0.json").read_text())
-    assert manifest_on_disk["num_records"] == 24
+    assert manifest_on_disk["num_records"] == 72
     for name, meta in manifest_on_disk["files"].items():
         assert _digest(str(out_dir / name)) == meta["sha256"]
         assert (out_dir / name).stat().st_size == meta["bytes"]
 
     stats = json.loads((out_dir / "stats-1.0.0.json").read_text())
-    assert stats["total_frames"] == 24
-    assert stats["frames_with_dynamic_participants"] == 24
+    assert stats["total_frames"] == 72
+    assert stats["frames_with_dynamic_participants"] == 72
     assert stats["city_sequences"] == 2
-    assert stats["dropped"]["no_future_coverage"] == 6 * 8
+    assert stats["dropped"]["partial_coverage"] == 6 * 8
     assert stats["condition_joint_classes"] == 1
 
     anchors = json.loads((out_dir / "anchors-1.0.0.json").read_text())
@@ -50,7 +50,7 @@ def test_build_end_to_end(tmp_path):
     assert len(anchors["anchors"]) == 4
 
     review = json.loads((out_dir / "review_sample-1.0.0.json").read_text())
-    assert 10 <= review["size"] <= 24
+    assert 10 <= review["size"] <= 72
     assert len(set(review["sample_ids"])) == review["size"]
 
     sample = records[0]
@@ -149,10 +149,10 @@ def test_build_cli_main(tmp_path, capsys):
         "--k-anchors", "4",
         "--review-size", "8",
     ])
-    assert manifest["num_records"] == 24
+    assert manifest["num_records"] == 72
     assert (out_dir / "uniscp-cli.jsonl").exists()
     printed = capsys.readouterr().out
-    assert '"num_records": 24' in printed
+    assert '"num_records": 72' in printed
 
 
 def test_build_drops_sequences_without_future(tmp_path):

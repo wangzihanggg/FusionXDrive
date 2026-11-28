@@ -11,7 +11,7 @@ from .schema import validate_record
 from .splits import assign_splits, check_leakage, stratified_review_sample
 from .stats import benchmark_stats, caption_distributions, condition_joint_distribution, split_subset_matrix
 from .vocab import load_vocab, nearest_entry
-from .waypoints import OFFSETS, build_waypoints, is_valid_waypoints
+from .waypoints import OFFSETS, build_partial_waypoints, build_waypoints, is_valid_waypoints
 
 CAPTION_MAP = [
     ("weather", "condition", "weather"),
@@ -87,8 +87,19 @@ def build_records(sequences, vocab, min_horizon_success=1.0):
         for frame in seq["frames"]:
             t0 = float(frame["timestamp"])
             waypoints = build_waypoints(track, t0)
-            if waypoints is None or not is_valid_waypoints(waypoints):
-                dropped["no_future_coverage"] += 1
+            available = [True] * len(OFFSETS)
+            if waypoints is None:
+                partial = build_partial_waypoints(track, t0)
+                count = 0 if partial is None else len(partial)
+                available = [index < count for index in range(len(OFFSETS))]
+                if count == 0:
+                    waypoints = np.zeros((len(OFFSETS), 2))
+                else:
+                    padding = np.repeat(partial[-1:], len(OFFSETS) - count, axis=0)
+                    waypoints = np.vstack([partial, padding])
+                dropped["partial_coverage"] += 1
+            elif not is_valid_waypoints(waypoints):
+                dropped["degenerate_waypoints"] += 1
                 continue
             raw_caption = frame.get("caption") or (frame.get("annotations") or {}).get("caption") or {}
             caption = canonicalize_caption(raw_caption, vocab)
@@ -109,6 +120,7 @@ def build_records(sequences, vocab, min_horizon_success=1.0):
                 "caption": caption,
                 "waypoints": np.round(np.asarray(waypoints, dtype=float), 4).tolist(),
                 "waypoint_offsets": OFFSETS.tolist(),
+                "waypoint_available": available,
                 "dynamic_participants": bool(flags.get("dynamic_participants", False)),
                 "weather": caption["weather"]["condition"],
                 "illumination": caption["weather"]["illumination"],
@@ -144,7 +156,9 @@ def assign_record_splits(records, sequences, ratios, seed):
 
 
 def attach_anchors(records, k=8, seed=0):
-    train = [record for record in records if record["split"] == "train"]
+    train = [record for record in records if record["split"] == "train"
+             and sum(record.get("waypoint_available") or [True] * len(OFFSETS)) >= 4
+             and np.all(np.isfinite(np.asarray(record["waypoints"], dtype=float)))]
     if len(train) < k:
         return None, None
     trajectories = np.array([record["waypoints"] for record in train], dtype=float)

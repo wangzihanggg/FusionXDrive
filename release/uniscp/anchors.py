@@ -95,6 +95,11 @@ def anchor_actions(anchors, slow_ratio=SLOW_RATIO):
 def fit_anchors(trajectories, k=8, seed=0):
     data = np.asarray(trajectories, dtype=float)
     flat = data.reshape(data.shape[0], -1)
+    finite = np.all(np.isfinite(flat), axis=1)
+    flat = flat[finite]
+    data = data[finite]
+    if flat.shape[0] < k:
+        raise ValueError("not enough finite trajectories for %d anchors" % k)
     centers, labels, inertia = kmeans(flat, k, seed=seed)
     anchors = centers.reshape(k, *data.shape[1:])
     actions = anchor_actions(anchors)

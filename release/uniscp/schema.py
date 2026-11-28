@@ -43,9 +43,16 @@ def validate_record(record, vocab=None, num_waypoints=8):
     if not isinstance(record["frame_idx"], int) or record["frame_idx"] < 0:
         errors.append("bad frame_idx")
     points = np.asarray(record["waypoints"], dtype=float)
+    available = record.get("waypoint_available")
+    if available is not None:
+        if len(available) != num_waypoints:
+            errors.append("waypoint_available length must be %d" % num_waypoints)
+        finite = points[np.asarray(available, dtype=bool)]
+    else:
+        finite = points
     if points.shape != (num_waypoints, 2):
         errors.append("bad waypoint shape: %s" % (points.shape,))
-    elif not np.all(np.isfinite(points)):
+    elif finite.size and not np.all(np.isfinite(finite)):
         errors.append("non-finite waypoints")
     caption = record["caption"]
     if not isinstance(caption, dict):

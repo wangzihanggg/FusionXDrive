@@ -55,6 +55,8 @@ def densify(waypoints, offsets=OFFSETS, step=0.1):
 
 
 def is_valid_waypoints(waypoints, offsets=OFFSETS, max_finite=200.0):
+    """Shape/finiteness check; stationary trajectories (zero step length) are valid."""
+
     arr = np.asarray(waypoints, dtype=float)
     if arr.shape != (len(offsets), 2):
         return False
@@ -62,5 +64,4 @@ def is_valid_waypoints(waypoints, offsets=OFFSETS, max_finite=200.0):
         return False
     if np.max(np.abs(arr)) > max_finite:
         return False
-    steps = np.linalg.norm(np.diff(np.vstack([[0.0, 0.0], arr]), axis=0), axis=1)
-    return bool(np.all(steps > 1e-4))
+    return True

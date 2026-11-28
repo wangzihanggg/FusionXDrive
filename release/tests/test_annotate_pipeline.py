@@ -96,7 +96,7 @@ def test_annotated_output_feeds_benchmark_builder(tmp_path):
     release = tmp_path / "release"
     manifest = build_benchmark(str(out), str(release), version="1.0.0", seed=0,
                                k_anchors=2, review_size=2)
-    assert manifest["num_records"] == 9
+    assert manifest["num_records"] == 33
     records = load_benchmark(str(release / "uniscp-1.0.0.jsonl"))
     sample = records[0]
     assert len(sample["waypoints"]) == 8

@@ -1,0 +1,42 @@
+{
+  "files": {
+    "splits-1.0.0.json": {
+      "bytes": 3624,
+      "sha256": "bbb7d88d9ccb47fea0712dd85b3124441c4b3bdc02523a045bc84689f477a7e5"
+    },
+    "stats-1.0.0.json": {
+      "bytes": 490,
+      "sha256": "4ac0efe0c8b5dbaecde9e46c257bbfb52782031fff20dd35fdbefd6a55b9b3c7"
+    },
+    "uniscp-1.0.0.jsonl": {
+      "bytes": 122852070,
+      "sha256": "cb4f3ac56ba43ebf6a6cae8e482a797f3a1ea39c717b1b20adff060332c6d872"
+    }
+  },
+  "frames_with_dynamic_participants": 43092,
+  "name": "UniSCP Benchmark",
+  "paper": "FusionXDrive",
+  "splits": {
+    "test": 25261,
+    "train": 66268,
+    "val": 22934
+  },
+  "subsets": {
+    "campus": 34971,
+    "city": 48815,
+    "rural": 30677
+  },
+  "total_frames": 114463,
+  "total_sequences": 19,
+  "version": "1.0.0",
+  "waypoint_offsets": [
+    0.5,
+    1.0,
+    1.5,
+    2.0,
+    2.5,
+    3.0,
+    3.5,
+    4.0
+  ]
+}

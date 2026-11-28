@@ -211,10 +211,10 @@ def test_adapt_root_manifest_and_build(tmp_path):
     assert annotated["num_frames"] == 165
     direct = build_benchmark(str(out), str(tmp_path / "release_direct"), version="direct",
                              k_anchors=2, review_size=2)
-    assert direct["num_records"] == 60
+    assert direct["num_records"] == 180
     built = build_benchmark(str(tmp_path / "annotated"), str(tmp_path / "release"), version="1.0.0",
                             k_anchors=2, review_size=2)
-    assert built["num_records"] == 45
+    assert built["num_records"] == 165
     assert built["num_sequences"] == 3
 
 
