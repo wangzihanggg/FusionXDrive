@@ -3,24 +3,23 @@ import json
 
 import numpy as np
 
-from ..anchors import fit_anchors, nearest_anchor
+from ..anchors import classify_anchor, fit_anchors, nearest_anchor
 from ..waypoints import OFFSETS
 
 
-def kinematic_action(waypoints, dt=0.5, turn_lateral=2.0, stop_distance=2.0, slow_speed=2.0):
-    points = np.asarray(waypoints, dtype=float)
-    x_end, y_end = float(points[-1, 0]), float(points[-1, 1])
-    steps = np.linalg.norm(np.diff(np.vstack([[0.0, 0.0], points]), axis=0), axis=1)
-    speed = float(np.mean(steps) / dt)
-    if x_end <= stop_distance:
-        return "stop"
-    if y_end >= turn_lateral:
-        return "turn left"
-    if y_end <= -turn_lateral:
-        return "turn right"
-    if speed < slow_speed:
-        return "slow down"
-    return "go straight"
+def kinematic_action(waypoints):
+    """Bootstrap action for a single trajectory, using the anchor classifier.
+
+    There is exactly one geometric rule for the action vocabulary: the one in
+    :func:`uniscp.anchors.classify_anchor`.  "slow down" is *not* decidable from a
+    single trajectory -- :func:`uniscp.anchors.anchor_actions` assigns it to straight
+    clusters whose progress is below ``SLOW_RATIO`` times the median straight progress
+    of the fitted anchor set.  A bootstrap pass (no ``--actions``) therefore emits only
+    ``go straight`` / ``turn left`` / ``turn right`` / ``stop``; run the pipeline again
+    with an action model fitted on the training split to obtain the released labels.
+    """
+    points = np.asarray(waypoints, dtype=float).reshape(-1, 2)
+    return classify_anchor(points)
 
 
 def explanation_template(action, hazard, drivability, primary):

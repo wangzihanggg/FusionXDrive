@@ -370,7 +370,7 @@
 #     if ism: logger.info(f"  Dataset: {len(ds)} samples")
 #     if len(ds)==0: logger.error("No samples!"); return
 
-#     # ── Initialize anchors from training data (speed × curvature grid) ──
+#     # ── Initialize anchors with K-Means on the training trajectories (paper §5) ──
 #     if is_stage2 and hasattr(model, 'planner') and ism:
 #         logger.info("  Initializing anchors from training data ...")
 #         all_trajs = []
@@ -793,7 +793,7 @@ def main():
     if ism: logger.info(f"  Dataset: {len(ds)} samples")
     if len(ds)==0: logger.error("No samples!"); return
 
-    # ── Initialize anchors from training data (speed × curvature grid) ──
+    # ── Initialize anchors with K-Means on the training trajectories (paper §5) ──
     if is_stage2 and hasattr(model, 'planner') and ism:
         logger.info("  Initializing anchors from training data ...")
         all_trajs = []
@@ -808,7 +808,10 @@ def main():
                 all_trajs_t, save_dir=args.output_dir
             )
         else:
-            logger.warning("  No valid waypoints, using default anchors")
+            raise RuntimeError(
+                "no valid training waypoints found: the planner anchors must be fitted with "
+                "K-Means on the training split (paper Section 5); refusing to train with the "
+                "debug grid anchors")
 
     # ── Trainer ──
     ta = TrainingArguments(

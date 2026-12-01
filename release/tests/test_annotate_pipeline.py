@@ -143,10 +143,21 @@ def test_teacher_failure_drops_frames(tmp_path):
 def test_pipeline_cli(tmp_path, capsys):
     source, _ = _write_source(tmp_path)
     out = tmp_path / "cli_out"
-    manifest = main(["--source", source, "--out", str(out), "--teacher", "stub", "--version", "cli"])
+    manifest = main(["--source", source, "--out", str(out), "--teacher", "stub",
+                     "--detector", "none", "--version", "cli"])
     assert manifest["num_frames"] == 33
     assert manifest["frames_without_horizon"] == 21
     assert manifest["dropped_no_future"] == 3
     assert (out / "annotation_manifest.json").exists()
     printed = capsys.readouterr().out
     assert '"num_sequences": 3' in printed
+
+
+def test_pipeline_cli_defaults_require_the_paper_models(tmp_path):
+    source, _ = _write_source(tmp_path)
+    # The teacher defaults to Qwen2.5-VL-72B behind an endpoint: no endpoint, no run.
+    with pytest.raises(ValueError, match="teacher-endpoint"):
+        main(["--source", source, "--out", str(tmp_path / "a")])
+    # The detector defaults to Grounding DINO: checkpoints are required unless disabled.
+    with pytest.raises(ValueError, match="detector-checkpoint"):
+        main(["--source", source, "--out", str(tmp_path / "b"), "--teacher", "stub"])

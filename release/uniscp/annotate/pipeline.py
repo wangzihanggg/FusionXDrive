@@ -2,6 +2,7 @@ import argparse
 import hashlib
 import json
 import os
+import sys
 
 import numpy as np
 
@@ -229,8 +230,11 @@ def build_teacher(name, args, vocab=None):
     if name == "stub":
         return StubTeacher()
     if name == "http":
-        if not args.teacher_model or not args.teacher_endpoint:
-            raise ValueError("--teacher-model and --teacher-endpoint are required for the http teacher")
+        if not args.teacher_endpoint:
+            raise ValueError(
+                "the http teacher needs --teacher-endpoint (an OpenAI-compatible "
+                "/v1/chat/completions server hosting %s, as in Section 4.1). "
+                "Pass --teacher stub only for tests." % (args.teacher_model or "the teacher model"))
         return HTTPTeacherVLM(args.teacher_model, args.teacher_endpoint, api_key=args.teacher_api_key,
                               temperature=0.0, seed=args.seed)
     raise ValueError("unknown teacher: %s" % name)
@@ -242,6 +246,12 @@ def build_detector(name, args):
     if name == "stub":
         return StubDetector()
     if name == "groundingdino":
+        if not (args.detector_config and args.detector_checkpoint):
+            raise ValueError(
+                "the grounding detector needs --detector-config and --detector-checkpoint "
+                "(Grounding DINO), plus --sam-checkpoint for the segmentation step; this is "
+                "the fallback described in Section 4.1 for frames without calibrated boxes. "
+                "Pass --detector none to skip it explicitly.")
         return GroundingDinoSamDetector(args.detector_config, args.detector_checkpoint,
                                        sam_checkpoint=args.sam_checkpoint, device=args.device)
     raise ValueError("unknown detector: %s" % name)
@@ -253,12 +263,16 @@ def main(argv=None):
     parser.add_argument("--out", required=True)
     parser.add_argument("--config", default=None)
     parser.add_argument("--vocab", default=None)
-    parser.add_argument("--actions", default=None, help="action model fitted on the training split")
-    parser.add_argument("--teacher", default="none", choices=["none", "stub", "http"])
-    parser.add_argument("--teacher-model", default=None)
+    parser.add_argument("--actions", default=None,
+                        help="action model fitted on the training split (required for the released "
+                             "driving-advice labels, see uniscp.annotate.actions)")
+    parser.add_argument("--teacher", default="http", choices=["none", "stub", "http"],
+                        help="teacher VLM; defaults to the paper configuration (Qwen2.5-VL-72B)")
+    parser.add_argument("--teacher-model", default="Qwen/Qwen2.5-VL-72B-Instruct")
     parser.add_argument("--teacher-endpoint", default=None)
     parser.add_argument("--teacher-api-key", default=None)
-    parser.add_argument("--detector", default="none", choices=["none", "stub", "groundingdino"])
+    parser.add_argument("--detector", default="groundingdino", choices=["none", "stub", "groundingdino"],
+                        help="open-vocabulary detector used when calibrated boxes are missing")
     parser.add_argument("--detector-config", default=None)
     parser.add_argument("--detector-checkpoint", default=None)
     parser.add_argument("--sam-checkpoint", default=None)
@@ -271,6 +285,11 @@ def main(argv=None):
     teacher = build_teacher(args.teacher, args)
     detector = build_detector(args.detector, args)
     action_model = ActionModel.from_file(args.actions) if args.actions else None
+    if action_model is None:
+        print("warning: no --actions given, driving advice falls back to the geometric bootstrap "
+              "(no 'slow down'). Fit an action model on the training split "
+              "(python -m uniscp.annotate.actions) and re-run to obtain the released labels.",
+              file=sys.stderr)
     manifest = annotate_root(args.source, args.out, config=config, teacher=teacher, detector=detector,
                              action_model=action_model, vocab_path=args.vocab, version=args.version,
                              teacher_name=args.teacher, detector_name=args.detector)

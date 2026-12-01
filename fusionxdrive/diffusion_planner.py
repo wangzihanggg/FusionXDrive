@@ -22,6 +22,9 @@ Waypoint format: (x, y, z) at t=0.5s, 1.0s, ..., 4.0s
 """
 
 import math
+import warnings
+
+import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -204,7 +207,12 @@ def generate_default_anchors(
     num_waypoints: int = NUM_DENSE_WP,
 ) -> torch.Tensor:
     """
-    Generate anchors as a speed × curvature grid.
+    Debug-only fallback anchors (speed x curvature grid).
+
+    The paper (Section 5) uses K-Means anchors fitted on the training trajectories:
+    call :func:`initialize_anchors_from_data` or ``planner.load_anchors_from_data``
+    before training. This grid only exists so that the module can be instantiated
+    before the training split is loaded.
 
     Layout (default 16 candidates → select num_anchors):
       speeds:     [2, 5, 8, 12] m/s  (slow, medium, fast, very fast)
@@ -258,97 +266,71 @@ def _farthest_point_sample(candidates: torch.Tensor, k: int) -> torch.Tensor:
     return candidates[selected]  # [k, T, 3]
 
 
+def _kmeans_plus_plus(data, k, rng):
+    centers = [data[rng.randint(len(data))]]
+    for _ in range(1, k):
+        d2 = np.min(((data[:, None, :] - np.array(centers)[None, :, :]) ** 2).sum(-1), axis=1)
+        total = float(d2.sum())
+        if total <= 0.0:
+            centers.append(data[rng.randint(len(data))])
+            continue
+        idx = int(np.searchsorted(np.cumsum(d2 / total), rng.rand()))
+        centers.append(data[min(idx, len(data) - 1)])
+    return np.array(centers)
+
+
+def _kmeans(data, k, seed=0, iters=100, n_init=10):
+    rng = np.random.RandomState(seed)
+    best_centers, best_inertia = None, np.inf
+    for _ in range(n_init):
+        centers = _kmeans_plus_plus(data, k, rng)
+        labels = np.zeros(len(data), dtype=int)
+        for _ in range(iters):
+            d2 = ((data[:, None, :] - centers[None, :, :]) ** 2).sum(-1)
+            labels = np.argmin(d2, axis=1)
+            for idx in range(k):
+                members = data[labels == idx]
+                if members.size:
+                    centers[idx] = members.mean(axis=0)
+        inertia = float(np.sum((data - centers[labels]) ** 2))
+        if inertia < best_inertia - 1e-12:
+            best_centers, best_inertia = centers, inertia
+    return best_centers
+
+
 def initialize_anchors_from_data(
     all_dense_trajs: torch.Tensor,
     num_anchors: int = 8,
+    seed: int = 0,
 ) -> torch.Tensor:
     """
-    Initialize anchors from training data: extract speed/curvature distribution,
-    then generate a grid covering the data's actual range.
+    Fit the anchor set with K-Means on the *training* trajectories (paper Section 5).
 
-    Steps:
-      1. For each GT trajectory, estimate speed and curvature
-      2. Find the data's speed/curvature range
-      3. Generate a speed × curvature grid covering that range
-      4. Select num_anchors via farthest-point sampling
+    This is the same procedure as ``release/uniscp/anchors.py`` — k-means++ seeding,
+    10 restarts, Lloyd iterations, lexicographic ordering — so the planner anchors are
+    exactly the clusters that define the driving-advice vocabulary of the benchmark.
 
     Args:
-        all_dense_trajs: [N, 8, 3] — all dense GT trajectories
-        num_anchors: number of anchors
+        all_dense_trajs: [N, 8, 3] dense GT trajectories, training split only
+        num_anchors: number of clusters (8 in the paper)
+        seed: RNG seed for the restarts
 
     Returns:
         anchors: [num_anchors, 8, 3]
     """
-    import numpy as np
-    trajs = all_dense_trajs.numpy()  # [N, 8, 3]
-    N = trajs.shape[0]
-    times_np = np.array(DENSE_TIMES)
-
-    # ── Step 1: Estimate speed and curvature per trajectory ──
-    speeds = []
-    curvatures = []
-    for i in range(N):
-        x, y = trajs[i, :, 0], trajs[i, :, 1]
-
-        # Average speed from total forward distance / total time
-        total_dist = np.sqrt(np.diff(x)**2 + np.diff(y)**2).sum()
-        avg_speed = total_dist / (times_np[-1] - times_np[0])
-        speeds.append(avg_speed)
-
-        # Curvature: fit y = f(x), estimate average curvature
-        # κ ≈ y'' / (1 + y'^2)^1.5, but simpler: use final lateral offset
-        if abs(x[-1]) > 1.0:  # avoid division by near-zero
-            # Approximate curvature from arc: κ ≈ 2*y_final / (x_final^2 + y_final^2)
-            kappa = 2.0 * y[-1] / (x[-1]**2 + y[-1]**2 + 1e-6)
-        else:
-            kappa = 0.0
-        curvatures.append(np.clip(kappa, -0.1, 0.1))
-
-    speeds = np.array(speeds)
-    curvatures = np.array(curvatures)
-
-    # ── Step 2: Determine grid range from data ──
-    sp_min, sp_max = max(0.5, np.percentile(speeds, 5)), np.percentile(speeds, 95)
-    kp_min, kp_max = np.percentile(curvatures, 5), np.percentile(curvatures, 95)
-
-    # Ensure curvature range is symmetric and has minimum spread
-    kp_abs = max(abs(kp_min), abs(kp_max), 0.01)
-    kp_min, kp_max = -kp_abs, kp_abs
-
-    # ── Step 3: Generate grid ──
-    # More speeds than curvatures (speed variation usually larger)
-    n_speed = max(3, int(np.sqrt(num_anchors * 2)))
-    n_curv = max(3, int(np.sqrt(num_anchors * 1.5)))
-
-    speed_grid = np.linspace(sp_min, sp_max, n_speed)
-    curv_grid = np.linspace(kp_min, kp_max, n_curv)
-
-    times_t = torch.tensor(DENSE_TIMES, dtype=torch.float32)
-    candidates = []
-    for v in speed_grid:
-        for k in curv_grid:
-            traj = _arc_trajectory(float(v), float(k), times_t)
-            candidates.append(traj)
-
-    candidates = torch.stack(candidates, dim=0)  # [n_speed * n_curv, 8, 3]
-
-    # ── Step 4: Select diverse anchors ──
-    anchors = _farthest_point_sample(candidates, num_anchors)
-
-    # ── Log ──
-    print(f"  Data stats: speed [{sp_min:.1f}, {sp_max:.1f}] m/s, "
-          f"curvature [{-kp_abs:.4f}, {kp_abs:.4f}] rad/m")
-    print(f"  Grid: {n_speed} speeds × {n_curv} curvatures = "
-          f"{len(candidates)} candidates → {num_anchors} anchors")
-    for i, a in enumerate(anchors):
-        a_np = a.numpy()
-        sp = np.sqrt(np.diff(a_np[:,0])**2 + np.diff(a_np[:,1])**2).sum() / 3.5
-        max_y = np.abs(a_np[:, 1]).max()
-        mean_y = a_np[:, 1].mean()
-        tag = "LEFT" if mean_y > 0.1 else ("RIGHT" if mean_y < -0.1 else "STRAIGHT")
-        print(f"    Anchor {i}: speed≈{sp:.1f}m/s  max|y|={max_y:.2f}m  → {tag}")
-
-    return anchors
+    trajs = all_dense_trajs.detach().cpu().numpy().astype(np.float64)
+    if trajs.ndim != 3:
+        raise ValueError("all_dense_trajs must be [N, T, 3], got %s" % (trajs.shape,))
+    flat = trajs.reshape(len(trajs), -1)
+    finite = np.all(np.isfinite(flat), axis=1)
+    flat, trajs = flat[finite], trajs[finite]
+    if len(flat) < num_anchors:
+        raise ValueError("need at least %d finite trajectories, got %d"
+                         % (num_anchors, len(flat)))
+    centers = _kmeans(flat, num_anchors, seed=seed)
+    anchors = centers.reshape(num_anchors, *trajs.shape[1:])
+    order = np.lexsort((anchors[:, -1, 1], anchors[:, -1, 0]))
+    return torch.from_numpy(anchors[order]).float()
 
 
 def visualize_anchors(anchors: torch.Tensor, save_path: str,
@@ -655,6 +637,10 @@ class TruncatedDiffusionPlanner(nn.Module):
         # ── Anchor trajectories ──
         default_anchors = generate_default_anchors(num_anchors, num_waypoints)
         self.anchors = nn.Parameter(default_anchors)  # [N_anchor, 8, 3]
+        warnings.warn(
+            "planner anchors start from the debug grid; call load_anchors_from_data() with "
+            "the training split before training — the paper uses K-Means anchors.",
+            RuntimeWarning, stacklevel=2)
 
         # ── Denoiser ──
         self.denoiser = TrajectoryDenoiser(
@@ -924,7 +910,7 @@ class TruncatedDiffusionPlanner(nn.Module):
     def load_anchors_from_data(self, all_dense_trajs: torch.Tensor,
                                save_dir: str = None):
         """
-        Re-initialize anchors from training data (speed × curvature grid).
+        Re-initialize anchors with K-Means fitted on the training trajectories.
         Optionally visualize and save to save_dir.
 
         Args:

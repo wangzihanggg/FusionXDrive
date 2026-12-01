@@ -3,6 +3,7 @@ import json
 import numpy as np
 import pytest
 
+from uniscp.anchors import classify_anchor
 from uniscp.annotate.actions import (
     ActionModel,
     explanation_template,
@@ -81,17 +82,24 @@ def test_fusion_grounding_provides_sign_when_teacher_missing():
     assert provenance["traffic_sign"] == "open_vocab_grounding"
 
 
-def test_kinematic_action_rules():
+def test_kinematic_action_matches_anchor_classifier():
     straight = np.array([[5.0 * index, 0.0] for index in range(1, 9)])
     left = np.array([[5.0 * index, index * 0.5] for index in range(1, 9)])
     right = np.array([[5.0 * index, -index * 0.5] for index in range(1, 9)])
     stopped = np.zeros((8, 2))
     crawling = np.array([[0.5 * index, 0.0] for index in range(1, 9)])
+
+    # One rule only: the bootstrap label must equal the anchor classifier applied to
+    # the same trajectory, so the annotation and the planner cannot drift apart.
+    for trajectory in (straight, left, right, stopped, crawling):
+        assert kinematic_action(trajectory) == classify_anchor(trajectory)
+
     assert kinematic_action(straight) == "go straight"
     assert kinematic_action(left) == "turn left"
     assert kinematic_action(right) == "turn right"
     assert kinematic_action(stopped) == "stop"
-    assert kinematic_action(crawling) == "slow down"
+    # "slow down" needs the fitted anchor set (anchor_actions), never a single frame.
+    assert kinematic_action(crawling) == "go straight"
 
 
 def test_action_model_roundtrip(tmp_path):

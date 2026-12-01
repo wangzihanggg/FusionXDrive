@@ -76,6 +76,35 @@ timestamp: the front camera image plus bird's-eye-view renderings of the LiDAR a
 4D radar returns (`bev.py`, 40 m x 40 m, ego at the bottom centre). A view is omitted
 from the request when that sensor has no return for the frame.
 
+`--teacher` and `--detector` default to the paper configuration (`http` with
+`Qwen/Qwen2.5-VL-72B-Instruct`, and `groundingdino`). Running without
+`--teacher-endpoint` or without the detector checkpoints fails with an actionable
+message instead of silently producing labels from a different setup; `--teacher stub`
+and `--detector stub` are deterministic in-process stand-ins used only by the tests.
+
+### Driving-advice bootstrap (two passes)
+
+`driving_advice` is supervised from the future ego trajectory, mapped through the
+K-Means action vocabulary (Section 4.1). The vocabulary has to be fitted before it can
+be used, so the released labels need two passes:
+
+```bash
+# pass 1 — waypoints only, geometric bootstrap actions (no "slow down" yet)
+python -m uniscp.annotate.pipeline --source ... --out /data/raw_pass1 --teacher-endpoint ...
+python -m uniscp.build --raw-root /data/raw_pass1 --out-dir /data/out_pass1
+
+# fit the 8 K-Means anchors on the training split only
+python -m uniscp.annotate.actions --train-jsonl /data/out_pass1/uniscp-1.0.0.jsonl --out /data/actions.json --k 8
+
+# pass 2 — released labels
+python -m uniscp.annotate.pipeline --source ... --out /data/raw --teacher-endpoint ... --actions /data/actions.json
+python -m uniscp.build --raw-root /data/raw --out-dir /data/out
+```
+
+A pass without `--actions` prints a warning: the bootstrap uses exactly the same
+geometric rule as `anchors.classify_anchor`, but cannot assign `slow down`, which is
+defined relative to the median progress of the fitted anchor set.
+
 ### Source layout
 
 ```
