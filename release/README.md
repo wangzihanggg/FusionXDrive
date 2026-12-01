@@ -34,6 +34,11 @@ Both demos synthesize their inputs and can be run as-is.
 
 ## 1. Dataset preparation
 
+> **Pre-built benchmark**: the released archive `uniscp-1.0.0.tar.gz` (123.1 GiB, 227,663 entries)
+> is downloadable from the [Dataset](../README.md#dataset) section of the top-level README.
+> Sections 1–2 below are only needed when regenerating the annotations from the three source
+> datasets; the evaluation in §4 and the loader in §3 work directly on the released archive.
+
 ```bash
 python -m uniscp.annotate.adapters --root /data/TJU4D --subset city --out /data/source
 ```

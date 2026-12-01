@@ -58,6 +58,44 @@ A multi-modal VLM for driving scene understanding and trajectory planning, fusin
 - **LoRA fine-tuning**: Efficient LLM adaptation with minimal trainable parameters
 - **Multi-dataset support**: UniSCP (TJ4DRadSet / MSC-RAD4R / NTU4DRadLM)
 
+## Dataset
+
+The **UniSCP 1.0.0** benchmark (`uniscp-1.0.0.tar.gz`, **123.1 GiB**) is distributed through
+Baidu Netdisk, since it exceeds GitHub's 2 GB repository limit:
+
+| | |
+|---|---|
+| **Download** | <https://pan.baidu.com/s/1VigW272uHHsz7wa69C4QsA?pwd=wcun> |
+| **Extraction code** | `wcun` |
+| **Size** | 132,162,965,612 bytes (123.1 GiB) |
+| **SHA-256** | `d171705f5a3878ced1a108a0aa5ca056099f5c923948ba0da1679d339509762f` |
+
+Verify the download before unpacking:
+
+```bash
+sha256sum uniscp-1.0.0.tar.gz   # must print the SHA-256 above
+tar -xzf uniscp-1.0.0.tar.gz
+```
+
+<details>
+<summary>If the share contains split volumes (<code>part-01</code> … <code>part-07</code>) instead of one file</summary>
+
+The archive may be delivered as seven byte-split volumes so that each file stays below the
+20 GB single-file upload limit. Concatenate them in order, then verify:
+
+```bash
+cat uniscp-1.0.0.tar.gz.part-* > uniscp-1.0.0.tar.gz
+sha256sum uniscp-1.0.0.tar.gz
+```
+
+The per-volume checksums are in [`release/data/uniscp-1.0.0.parts.txt`](release/data/uniscp-1.0.0.parts.txt),
+and the checksums of the archive contents in
+[`release/data/uniscp-1.0.0.CHECKSUMS.txt`](release/data/uniscp-1.0.0.CHECKSUMS.txt).
+</details>
+
+The release contains the benchmark metadata (manifests, split files, class statistics) plus the
+annotation, generation and evaluation code described in [`release/README.md`](release/README.md).
+
 ## Project Structure
 
 ```
@@ -112,7 +150,7 @@ pip install -e .
 
 ### Data Preparation
 
-> **Note**: The UniSCP benchmark is produced by the released pipeline under `release/`. The structure below is what that generator emits.
+> **Note**: The pre-built benchmark is downloadable from the [Dataset](#dataset) section above. It can also be regenerated from scratch with the released pipeline under `release/`; the structure below is what that generator emits.
 
 Expected dataset structure under `UNISCP/`:
 
