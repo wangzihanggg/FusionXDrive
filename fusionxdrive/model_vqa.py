@@ -274,7 +274,8 @@ class MultiModalVLM(PreTrainedModel):
                 pixel_values:   Optional[torch.Tensor]           = None,
                 lidar_points:   Optional[List[torch.Tensor]]     = None,
                 radar_points:   Optional[List[torch.Tensor]]     = None,
-                attention_mask: Optional[torch.Tensor]           = None):
+                attention_mask: Optional[torch.Tensor]           = None,
+                forced_expert:  Optional[int]                    = None):
 
         device = input_ids.device
         B      = input_ids.shape[0]
@@ -304,6 +305,7 @@ class MultiModalVLM(PreTrainedModel):
             image_features.to(text_embeds.dtype),
             lidar_features.to(text_embeds.dtype),
             radar_features.to(text_embeds.dtype),
+            forced_expert=forced_expert,
         )  # [B, num_query_tokens, D_llm]
 
         # 4. Inject query tokens at <|image_pad|> positions

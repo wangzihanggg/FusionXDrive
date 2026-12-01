@@ -161,7 +161,7 @@ UNISCP/
 
 ### Training (Three-Stage Progressive)
 
-FusionXDrive uses a three-stage progressive training protocol. **Note: Stage 2 (routing learning) is not yet fully open-sourced** — the current code combines it with Stage 3. See [docs/TRAINING.md](docs/TRAINING.md) for the complete paper design.
+FusionXDrive uses a three-stage progressive training protocol. Each stage has its own entry point; see [docs/TRAINING.md](docs/TRAINING.md) for the full recipe.
 
 **Stage 1: Captioning Warm-up**
 ```bash
@@ -175,9 +175,21 @@ python scripts/train_vqa.py \
     --sequences RURAL_A0 RURAL_A1 RURAL_A2
 ```
 
-**Stage 2: Routing Learning** (TODO — not fully public)
-- Trains only the MoRo-Former router with sensor dropout + pseudo-label supervision
-- LiDAR/Radar independently dropped with probability 0.5
+**Stage 2: Routing Learning**
+```bash
+python scripts/train_routing.py \
+    --data_root ./UNISCP \
+    --output_dir save/stage2_routing \
+    --vqa_checkpoint save/stage1_captioning/final_model \
+    --router_checkpoint save/stage2_routing/router_final.pt \
+    --batch_size 4 \
+    --learning_rate 1e-3 \
+    --num_epochs 5
+```
+Trains only the MoRo-Former router: everything else is frozen, LiDAR and radar are
+independently dropped with probability 0.5, and the router is optimised by cross entropy
+against pseudo labels (the expert with the lowest captioning loss per subtask). No
+straight-through estimator and no load-balancing loss are used.
 
 **Stage 3: Planner Training** (code: `--stage 2`)
 ```bash
@@ -185,6 +197,7 @@ python scripts/train_planning.py --stage 2 \
     --data_root ./UNISCP \
     --output_dir save/stage3_planning \
     --vqa_checkpoint save/stage1_captioning/final_model \
+    --router_checkpoint save/stage2_routing/router_final.pt \
     --batch_size 2 \
     --gradient_accumulation_steps 16 \
     --learning_rate 1e-4 \
@@ -195,7 +208,7 @@ python scripts/train_planning.py --stage 2 \
 | Stage | Paper | Public Code |
 |-------|-------|-------------|
 | 1. Captioning warm-up | Hard routing disabled, all experts | `scripts/train_vqa.py` |
-| 2. Routing learning | Sensor dropout + pseudo labels | Not public |
+| 2. Routing learning | Sensor dropout + pseudo labels | `scripts/train_routing.py` |
 | 3. Planner training | Truncated diffusion | `scripts/train_planning.py --stage 2` |
 
 ### Inference

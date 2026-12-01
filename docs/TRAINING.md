@@ -26,9 +26,17 @@ python scripts/train_vqa.py \
 
 ### Stage 2: Routing Learning
 
-> **TODO — NOT FULLY OPEN-SOURCED.** The routing stage in the paper trains only the MoRo-Former routing module, with sensor dropout augmentation and pseudo-label supervision. The current public code combines stages 2–3 in a simplified pipeline.
+```bash
+CUDA_VISIBLE_DEVICES=0,1 python scripts/train_routing.py \
+    --data_root ./UNISCP \
+    --vqa_checkpoint save/stage1_captioning/final_model \
+    --router_checkpoint save/stage2_routing/router_final.pt \
+    --output_dir save/stage2_routing \
+    --batch_size 4 --learning_rate 1e-3 --num_epochs 5 \
+    --sensor_dropout 0.5
+```
 
-In the paper's full design:
+What the stage does:
 - Freeze expert decoders and captioning branch
 - Train only the modality routing module
 - LiDAR and 4D Radar are independently dropped with probability 0.5 → 4 sensor settings (camera-only, camera+LiDAR, camera+Radar, trimodal)
@@ -48,6 +56,7 @@ CUDA_VISIBLE_DEVICES=0,1 torchrun --nproc_per_node=2 scripts/train_planning.py -
     --data_root ./UNISCP \
     --output_dir save/stage3_planning \
     --vqa_checkpoint save/stage1_captioning/final_model \
+    --router_checkpoint save/stage2_routing/router_final.pt \
     --batch_size 2 \
     --gradient_accumulation_steps 16 \
     --learning_rate 1e-4 \
@@ -61,10 +70,10 @@ CUDA_VISIBLE_DEVICES=0,1 torchrun --nproc_per_node=2 scripts/train_planning.py -
 | Stage | Paper Description | Public Code | Notes |
 |-------|------------------|-------------|-------|
 | Stage 1 | Captioning warm-up | `scripts/train_vqa.py` | Full implementation |
-| Stage 2 | Routing learning (sensor dropout + pseudo labels) | NOT public | Simplified into Stage 3 |
+| Stage 2 | Routing learning (sensor dropout + pseudo labels) | `scripts/train_routing.py` | Full implementation |
 | Stage 3 | Diffusion planner training | `scripts/train_planning.py --stage 2` | Full implementation |
 
-The current public code combines the routing and planning stages by directly training the planner on top of the captioning checkpoint without explicit routing supervision. We plan to release the standalone routing stage in a future update.
+Each stage is run separately: stage 2 writes `router_final.pt`, which stage 3 loads on top of the stage-1 checkpoint.
 
 ## Hyperparameters
 

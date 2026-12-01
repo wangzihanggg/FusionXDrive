@@ -665,6 +665,8 @@ def parse_args():
     p.add_argument("--resume_from", type=str, default=None)
     p.add_argument("--vqa_checkpoint", type=str, default=None,
                    help="Stage 2: path to Stage 1 VQA checkpoint")
+    p.add_argument("--router_checkpoint", type=str, default=None,
+                   help="Stage 2 output (router_final.pt) from scripts/train_routing.py")
     return p.parse_args()
 
 def main():
@@ -792,6 +794,17 @@ def main():
         use_planning=use_planning)
     if ism: logger.info(f"  Dataset: {len(ds)} samples")
     if len(ds)==0: logger.error("No samples!"); return
+
+    # ── Load the stage-2 router (trained by scripts/train_routing.py) ──
+    if getattr(args, "router_checkpoint", None):
+        rck = Path(args.router_checkpoint)
+        if not rck.exists():
+            raise FileNotFoundError(f"router checkpoint not found: {rck}")
+        payload = torch.load(str(rck), map_location="cpu")
+        state = payload.get("router", payload) if isinstance(payload, dict) else payload
+        model.qformer.router.load_state_dict(state, strict=True)
+        if ism:
+            logger.info(f"  Loaded stage-2 router from {rck.name}")
 
     # ── Initialize anchors with K-Means on the training trajectories (paper §5) ──
     if is_stage2 and hasattr(model, 'planner') and ism:

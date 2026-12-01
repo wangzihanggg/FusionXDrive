@@ -194,31 +194,40 @@ class ModalityRouter(nn.Module):
             nn.Linear(dim, num_experts),
         )
 
-    def forward(self, query_features, temperature=1.0):
-        """
+    def forward(self, query_features, temperature=1.0, forced_expert=None):
+        """Discrete routing. No straight-through estimator, no auxiliary loss.
+
+        Paper Section 3.5: "no gradient passes through the discrete selection and
+        neither a straight-through estimator nor an auxiliary load-balancing loss is
+        required."  The returned weights are therefore constants; the gradient of the
+        routing module comes exclusively from the pseudo-label cross entropy computed
+        in stage 2 (see scripts/train_routing.py).
+
         Args:
-            query_features: [B, N, D] — query representations
-            temperature: Gumbel-softmax temperature
+            query_features: [B, N, D] query representations
+            temperature: kept for interface compatibility, unused
+            forced_expert: if given, every query is routed to this expert index
 
         Returns:
-            weights: [B, N, num_experts] — routing weights (soft or hard)
-            logits:  [B, N, num_experts] — raw logits for aux loss
+            weights: [B, N, num_experts] one-hot, detached
+            logits:  [B, N, num_experts] raw logits for the stage-2 CE loss
         """
         logits = self.router_proj(query_features)  # [B, N, 4]
 
-        if self.training:
-            # Gumbel-softmax: differentiable + approximately discrete
-            weights = F.gumbel_softmax(logits, tau=temperature, hard=True, dim=-1)
-        else:
-            # Hard routing at inference
-            idx = logits.argmax(dim=-1, keepdim=True)
-            weights = torch.zeros_like(logits).scatter_(-1, idx, 1.0)
-
+        if forced_expert is not None:
+            index = torch.full((logits.shape[0], logits.shape[1], 1), int(forced_expert),
+                               dtype=torch.long, device=logits.device)
+            weights = torch.zeros_like(logits).scatter_(-1, index, 1.0).detach()
+            return weights, logits
+        if getattr(self, "routing_mode", "hard") == "uniform":
+            # stage-1 warm-up: hard routing disabled, every expert contributes equally
+            weights = torch.full_like(logits, 1.0 / logits.shape[-1]).detach()
+            return weights, logits
+        index = logits.argmax(dim=-1, keepdim=True)
+        weights = torch.zeros_like(logits).scatter_(-1, index, 1.0).detach()
         return weights, logits
 
 
-# ═══════════════════════════════════════════════════════════
-# MoRo-Former: main module
 # ═══════════════════════════════════════════════════════════
 
 class MoRoFormer(nn.Module):
@@ -249,6 +258,8 @@ class MoRoFormer(nn.Module):
         self.num_tasks = NUM_TASKS
         self.queries_per_task = queries_per_task
         self.router_temperature = router_temperature
+        # 'hard' (stage 2/3) or 'uniform' (stage-1 warm-up: all experts, no routing)
+        self.routing_mode = 'hard'
         self.total_internal_queries = NUM_TASKS * queries_per_task  # 9 × 8 = 72
 
         # ── Modality projections ──
@@ -350,7 +361,8 @@ class MoRoFormer(nn.Module):
     def forward(self,
                 image_features: torch.Tensor,
                 lidar_features: torch.Tensor,
-                radar_features: torch.Tensor) -> torch.Tensor:
+                radar_features: torch.Tensor,
+                forced_expert: Optional[int] = None) -> torch.Tensor:
         """
         Args:
             image_features: [B, N_img, D_img]
@@ -397,8 +409,9 @@ class MoRoFormer(nn.Module):
             # Stack all adaptive queries for batch routing
             aq = torch.cat(adaptive_queries, dim=1)  # [B, N_adaptive*K, D]
 
-            # Router: predict expert selection
-            weights, logits = self.router(aq, self.router_temperature)
+            # Router: discrete expert selection (optionally forced, used to score
+            # every expert when building stage-2 pseudo labels)
+            weights, logits = self.router(aq, self.router_temperature, forced_expert=forced_expert)
             # weights: [B, N_adaptive*K, 4], logits: [B, N_adaptive*K, 4]
             router_logits_all.append(logits)
 
@@ -438,41 +451,23 @@ class MoRoFormer(nn.Module):
         # ── 6. Project to LLM space ──
         output = self.output_proj(all_tokens)  # [B, num_query_tokens, D_llm]
 
-        # ── 7. Store router aux loss for training ──
-        if router_logits_all and self.training:
-            self._router_aux_loss = self._compute_load_balance_loss(
-                torch.cat(router_logits_all, dim=1)
-            )
+        # ── 7. Keep the routing logits for the stage-2 pseudo-label loss ──
+        # The paper does not use a load-balancing auxiliary loss, so none is computed.
+        if router_logits_all:
+            self._router_logits = torch.cat(router_logits_all, dim=1)
         else:
-            self._router_aux_loss = torch.tensor(0.0, device=device)
+            self._router_logits = None
+        self._router_aux_loss = torch.zeros((), device=device)
 
         return output
 
-    def _compute_load_balance_loss(self, logits):
-        """
-        Load-balancing auxiliary loss to prevent router collapse.
-
-        Encourages equal utilization of all expert branches.
-
-        Args:
-            logits: [B, N, num_experts]
-        """
-        probs = F.softmax(logits, dim=-1)  # [B, N, 4]
-        # Average probability per expert across all queries and batch
-        avg_prob = probs.mean(dim=(0, 1))  # [4]
-        # Fraction of queries routed to each expert
-        assignments = probs.argmax(dim=-1)  # [B, N]
-        freq = torch.zeros(NUM_EXPERTS, device=logits.device)
-        for i in range(NUM_EXPERTS):
-            freq[i] = (assignments == i).float().mean()
-
-        # Switch loss: dot product of avg_prob and freq
-        # Minimized when both are uniform (= 1/num_experts)
-        return NUM_EXPERTS * (avg_prob * freq).sum()
-
     def get_router_loss(self):
-        """Get the router auxiliary loss (call after forward)."""
-        return self._router_aux_loss * self.router_aux_weight
+        """No auxiliary routing loss (paper Section 3.5). Kept for API compatibility."""
+        return self._router_aux_loss
+
+    def get_router_logits(self):
+        """Router logits of the last forward pass: [B, N_adaptive*K, num_experts]."""
+        return self._router_logits
 
 
 # ═══════════════════════════════════════════════════════════

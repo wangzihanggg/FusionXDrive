@@ -109,6 +109,9 @@ def main():
 
     # ── model ────────────────────────────────────────────────────────────────
     model = MultiModalVLM(config)
+    # Stage 1 (captioning warm-up): hard routing disabled, all four experts contribute
+    # equally so that no routing decision is learned before stage 2 (paper Section 3.5).
+    model.qformer.routing_mode = "uniform"
     if torch.cuda.is_available():
         model = model.cuda()
         if is_main:

@@ -107,7 +107,7 @@ FusionXDrive is trained in three progressive stages:
 
 1. **Captioning Warm-up**: Modality experts and structured captioning branch are warmed up with hard routing disabled. Each adaptive subtask is decoded by all four experts in parallel. Optimized by autoregressive captioning loss only.
 
-2. **Routing Learning** (TODO — not fully open-sourced): Experts and captioning branch are frozen. Only the modality router is trained with sensor dropout (LiDAR/Radar dropped with p=0.5) and pseudo-label supervision (expert with lowest captioning loss per subtask).
+2. **Routing Learning** (`scripts/train_routing.py`): Experts and captioning branch are frozen. Only the modality router is trained with sensor dropout (LiDAR/Radar dropped with p=0.5) and pseudo-label supervision (expert with lowest captioning loss per subtask).
 
 3. **Planner Training**: Truncated diffusion-based planner is trained while freezing all upstream modules. GT trajectories are matched to nearest anchors; the denoiser learns residual corrections. Jointly optimized for anchor scoring and residual denoising.
 
