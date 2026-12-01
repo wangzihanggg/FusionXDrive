@@ -6,49 +6,10 @@ A multi-modal VLM for driving scene understanding and trajectory planning, fusin
 
 ## Architecture
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                    FusionXDrive Pipeline                         │
-│                                                                  │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐          │
-│  │   Left RGB    │  │  LiDAR PCD   │  │  Radar PCD   │          │
-│  │  (720×540)    │  │  (x,y,z,i)   │  │(x,y,z,d,p,s)│          │
-│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘          │
-│         │                  │                  │                   │
-│         ▼                  ▼                  ▼                   │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐          │
-│  │   DINOv3     │  │  VoxelNeXt   │  │  RadarNeXt   │          │
-│  │  (frozen)    │  │  Encoder     │  │  Encoder     │          │
-│  └──────┬───────┘  └──────┬───────┘  └──────┬───────┘          │
-│         │                  │                  │                   │
-│         └──────────────────┼──────────────────┘                  │
-│                            ▼                                     │
-│                   ┌────────────────┐                             │
-│                   │   Q-Former /   │                             │
-│                   │   MoRo-Former  │                             │
-│                   │   Bridge       │                             │
-│                   └───────┬────────┘                             │
-│                           │                                      │
-│                           ▼                                      │
-│                  ┌─────────────────┐                             │
-│                  │   Qwen2.5-0.5B  │                             │
-│                  │   + LoRA        │                             │
-│                  │   (frozen LLM)  │                             │
-│                  └────────┬────────┘                             │
-│                           │                                      │
-│              ┌────────────┴────────────┐                         │
-│              ▼                         ▼                          │
-│     ┌─────────────────┐    ┌──────────────────┐                  │
-│     │  Scene Caption   │    │  Trajectory       │                  │
-│     │  (VQA JSON)      │    │  Waypoints (8×3)  │                  │
-│     └─────────────────┘    └──────────────────┘                  │
-│                              ↑                                    │
-│                     ┌────────────────────┐                        │
-│                     │ Truncated Diffusion │                       │
-│                     │ Planner             │                       │
-│                     └────────────────────┘                        │
-└─────────────────────────────────────────────────────────────────┘
-```
+![FusionXDrive architecture](assets/framework.png)
+
+*Figure 2 of the paper: multimodal feature extraction → task-aware modality routing in
+MoRo-Former → caption-to-plan.*
 
 ## Key Features
 
