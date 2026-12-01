@@ -60,8 +60,8 @@ A multi-modal VLM for driving scene understanding and trajectory planning, fusin
 
 ## Dataset
 
-The **UniSCP 1.0.0** benchmark (`uniscp-1.0.0.tar.gz`, **123.1 GiB**) is distributed through
-Baidu Netdisk, since it exceeds GitHub's 2 GB repository limit:
+The complete **UniSCP 1.0.0** benchmark is distributed as a single archive,
+`uniscp-1.0.0.tar.gz` (**123.1 GiB**), through Baidu Netdisk:
 
 | | |
 |---|---|
@@ -70,31 +70,22 @@ Baidu Netdisk, since it exceeds GitHub's 2 GB repository limit:
 | **Size** | 132,162,965,612 bytes (123.1 GiB) |
 | **SHA-256** | `d171705f5a3878ced1a108a0aa5ca056099f5c923948ba0da1679d339509762f` |
 
-Verify the download before unpacking:
+The archive is self-contained: annotations (`benchmark/uniscp-1.0.0.jsonl.gz`,
+114,463 records), `splits.json` (19 segments, 11/4/4), `stats.json` (114,463
+frames — urban 48,815 / rural 30,677 / campus 34,971; train 66,268 / val
+22,934 / test 25,261), `manifest.json`, `vocab.json`, `schema.md`,
+`anchors.json`, `class_distributions.json`, `examples/` and all sensor media
+under `media/`. No dataset files are hosted in this repository; the code under
+`release/` builds and evaluates the benchmark.
 
 ```bash
 sha256sum uniscp-1.0.0.tar.gz   # must print the SHA-256 above
 tar -xzf uniscp-1.0.0.tar.gz
+python uniscp-1.0.0/examples/load_records.py uniscp-1.0.0/benchmark/uniscp-1.0.0.jsonl.gz
 ```
 
-<details>
-<summary>If the share contains split volumes (<code>part-01</code> … <code>part-07</code>) instead of one file</summary>
-
-The archive may be delivered as seven byte-split volumes so that each file stays below the
-20 GB single-file upload limit. Concatenate them in order, then verify:
-
-```bash
-cat uniscp-1.0.0.tar.gz.part-* > uniscp-1.0.0.tar.gz
-sha256sum uniscp-1.0.0.tar.gz
-```
-
-The per-volume checksums are in [`release/data/uniscp-1.0.0.parts.txt`](release/data/uniscp-1.0.0.parts.txt),
-and the checksums of the archive contents in
-[`release/data/uniscp-1.0.0.CHECKSUMS.txt`](release/data/uniscp-1.0.0.CHECKSUMS.txt).
-</details>
-
-The release contains the benchmark metadata (manifests, split files, class statistics) plus the
-annotation, generation and evaluation code described in [`release/README.md`](release/README.md).
+If the share delivers split volumes (`part-01` … `part-07`), concatenate them
+first: `cat uniscp-1.0.0.tar.gz.part-* > uniscp-1.0.0.tar.gz`.
 
 ## Project Structure
 

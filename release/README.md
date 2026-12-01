@@ -166,15 +166,19 @@ python -m uniscp.build \
 
 Same raw root + seed + version produce byte-identical JSONL.
 
-### Released metadata
+### Data distribution
 
-`release/data/` ships the 1.0.0 benchmark: `uniscp-1.0.0.jsonl.gz` holds all
-114,463 records, `stats-1.0.0.json` the Table 1 counts (urban 48,815 /
-rural 30,677 / campus 34,971; train 66,268 / val 22,934 / test 25,261),
-`splits-1.0.0.json` the 19 sequence segments (11 / 4 / 4) with source frame
-ranges, and `manifest-1.0.0.json` the sha256 of the record file. The sensor
-media is distributed separately as `uniscp-1.0.0.tar.gz` (132 GB); see
-`release/data/README.md`.
+The benchmark itself — annotations, splits, statistics, manifest, vocabulary,
+schema, anchors, class distributions and all sensor media — is distributed as a
+single archive `uniscp-1.0.0.tar.gz` (123.1 GiB); the download link, extraction
+code and SHA-256 are listed in the repository root README (`## Dataset`). This
+repository ships the generation and evaluation code only.
+
+```bash
+sha256sum uniscp-1.0.0.tar.gz
+tar -xzf uniscp-1.0.0.tar.gz
+python uniscp-1.0.0/examples/load_records.py uniscp-1.0.0/benchmark/uniscp-1.0.0.jsonl.gz
+```
 
 ## 4. Evaluation (§5.2)
 
