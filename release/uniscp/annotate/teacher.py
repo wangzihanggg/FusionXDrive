@@ -5,8 +5,9 @@ import os
 import urllib.request
 
 from ..vocab import nearest_entry
+from .bev import bev_data_uri
 
-PROMPT_VERSION = "uniscp-teacher-v1"
+PROMPT_VERSION = "uniscp-teacher-v2"
 
 
 def build_prompt(vocab):
@@ -17,11 +18,19 @@ def build_prompt(vocab):
         "explanation": "one short sentence explaining the driving decision",
     }
     system = (
-        "You annotate driving scenes from a single front-facing camera image. "
+        "You annotate driving scenes from aligned multimodal observations of a single "
+        "timestamp: a front-facing camera image, a bird's-eye view of the LiDAR point "
+        "cloud, and a bird's-eye view of the 4D radar point cloud. "
         "Answer with a single JSON object and nothing else. "
         "Every closed-set value must be copied verbatim from the allowed list."
     )
-    user = "Allowed values and response schema:\n%s\nReturn JSON only." % json.dumps(schema, indent=2, sort_keys=True)
+    user = (
+        "The bird's-eye views place the ego vehicle at the bottom centre; +x points "
+        "forward and +y to the left, and the canvas covers 40 m x 40 m. "
+        "A view is omitted when the corresponding sensor return is unavailable for this "
+        "frame, in which case rely on the views that are present.\n"
+        "Allowed values and response schema:\n%s\nReturn JSON only."
+    ) % json.dumps(schema, indent=2, sort_keys=True)
     return system, user
 
 
@@ -75,7 +84,7 @@ class StubTeacher:
         self.error = error
         self.calls = []
 
-    def label(self, image_path, vocab):
+    def label(self, image_path, vocab, lidar_points=None, radar_points=None):
         self.calls.append(image_path)
         if self.error is not None:
             raise self.error
@@ -114,8 +123,18 @@ class HTTPTeacherVLM:
             encoded = base64.b64encode(handle.read()).decode("ascii")
         return "data:image/jpeg;base64,%s" % encoded
 
-    def _payload(self, image_path, vocab):
+    def _payload(self, image_path, vocab, lidar_points=None, radar_points=None):
         system, user = build_prompt(vocab)
+        views = ["front camera"]
+        images = [self._image_data_uri(image_path)]
+        if lidar_points is not None:
+            views.append("LiDAR BEV")
+            images.append(bev_data_uri(lidar_points))
+        if radar_points is not None:
+            views.append("4D radar BEV")
+            images.append(bev_data_uri(radar_points))
+        content = [{"type": "text", "text": user + "\nImages, in order: %s." % ", ".join(views)}]
+        content.extend({"type": "image_url", "image_url": {"url": uri}} for uri in images)
         return {
             "model": self.model,
             "temperature": self.temperature,
@@ -123,10 +142,7 @@ class HTTPTeacherVLM:
             "max_tokens": 512,
             "messages": [
                 {"role": "system", "content": system},
-                {"role": "user", "content": [
-                    {"type": "text", "text": user},
-                    {"type": "image_url", "image_url": {"url": self._image_data_uri(image_path)}},
-                ]},
+                {"role": "user", "content": content},
             ],
         }
 
@@ -136,8 +152,8 @@ class HTTPTeacherVLM:
             headers["Authorization"] = "Bearer %s" % self.api_key
         return headers
 
-    def raw_label(self, image_path, vocab):
-        payload = self._payload(image_path, vocab)
+    def raw_label(self, image_path, vocab, lidar_points=None, radar_points=None):
+        payload = self._payload(image_path, vocab, lidar_points=lidar_points, radar_points=radar_points)
         last_error = None
         for _ in range(self.retries + 1):
             try:
@@ -150,5 +166,6 @@ class HTTPTeacherVLM:
                 last_error = error
         raise RuntimeError("teacher request failed: %s" % last_error)
 
-    def label(self, image_path, vocab):
-        return normalize_teacher_labels(self.raw_label(image_path, vocab), vocab)
+    def label(self, image_path, vocab, lidar_points=None, radar_points=None):
+        raw = self.raw_label(image_path, vocab, lidar_points=lidar_points, radar_points=radar_points)
+        return normalize_teacher_labels(raw, vocab)

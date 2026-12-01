@@ -71,6 +71,11 @@ python -m uniscp.annotate.pipeline \
   --detector-checkpoint groundingdino_swint_ogc.pth --sam-checkpoint sam_vit_h.pth
 ```
 
+The teacher VLM is applied to *aligned multimodal observations* of a single
+timestamp: the front camera image plus bird's-eye-view renderings of the LiDAR and
+4D radar returns (`bev.py`, 40 m x 40 m, ego at the bottom centre). A view is omitted
+from the request when that sensor has no return for the frame.
+
 ### Source layout
 
 ```
@@ -117,7 +122,7 @@ N×4), ascii or binary `.pcd`; calibration is a JSON with `K` and `T_cam_ego`.
 | brief explanation | dataset → teacher → template | template derived from action, hazard, drivability |
 
 Every frame stores `annotation.provenance` (which source produced each field),
-`annotation.disagreements` (teacher vs dataset conflicts) and
+`annotation.disagreements` (teacher / trajectory / dataset conflicts) and
 `annotation.boxes_source`. The run writes `annotation_manifest.json` with prompt
 hash, config, per-field source counts, error list and sha256 per output file.
 
@@ -133,8 +138,9 @@ python -m uniscp.annotate.review --agreement-auto auto.json --agreement-reviewed
 ```
 
 The sampler is stratified by subset × illumination with fog/snow/night
-oversampled; the agreement report gives per-field Cohen's κ and the correction
-rate, matching the numbers reported in the paper.
+oversampled. The report scores the same eight closed-set fields as Table S1 —
+weather and illumination are audited jointly as one `weather / illumination` field —
+and gives per-field Cohen's κ and the correction rate over 8 x 1200 = 9600 labels.
 
 ## 3. Benchmark generation (§4.2)
 

@@ -6,9 +6,11 @@ import os
 from ..audit import correction_rate, per_field_agreement
 from ..splits import stratified_review_sample
 
+# Paper Table S1 audits eight closed-set fields: weather and illumination are scored
+# jointly as one "weather / illumination" field, matching vocab.FIELD_ACCURACY_FIELDS.
+# ``condition`` is the "<weather>/<illumination>" composite built in flatten().
 FIELDS = [
-    "weather.condition",
-    "weather.illumination",
+    "condition",
     "traffic_light.state",
     "traffic_sign.category",
     "key_participants.primary",
@@ -17,6 +19,13 @@ FIELDS = [
     "lane_keeping.status",
     "driving_advice.action",
 ]
+
+
+def _value(record, field):
+    """Read an audit field from a flattened record (``condition`` is top level)."""
+    if field == "condition":
+        return record.get("condition")
+    return _get(record["caption"], field)
 
 
 def _get(payload, path):
@@ -62,8 +71,8 @@ def select_review_set(root, out_path, n=1200, seed=0, oversample=None):
         writer.writerow(["sample_id"] + FIELDS)
         for index in indices:
             record = records[index]
-            writer.writerow([record["sample_id"]] + ["" if _get(record["caption"], field) is None
-                                                     else _get(record["caption"], field) for field in FIELDS])
+            writer.writerow([record["sample_id"]] + ["" if _value(record, field) is None
+                                                     else _value(record, field) for field in FIELDS])
     return {"selected": len(indices), "total": len(records), "path": out_path}
 
 

@@ -11,7 +11,8 @@ APPEARANCE_PRIORITY = {
 }
 
 BOX_SOURCES = ("dataset_annotation", "open_vocab_grounding", "lidar_clustering")
-INFORMATIVE_SOURCES = {"dataset_annotation", "teacher_vlm", "open_vocab_grounding"}
+INFORMATIVE_SOURCES = {"dataset_annotation", "teacher_vlm", "open_vocab_grounding",
+                       "trajectory_supervision"}
 
 
 def _get(payload, path):
@@ -89,10 +90,13 @@ def fuse_caption(geometry, teacher=None, dataset=None, grounding=None, action=No
     lane_keeping = geometry["lane_keeping"]
     provenance["lane_keeping"] = "lidar_geometry"
 
+    # Paper Section 4.1: driving suggestions are supervised from future ego
+    # trajectories (K-means over the training split).  A source-dataset advice label is
+    # only used when no trajectory label could be derived for the frame.
     advice = _first([
-        (_get(dataset, "driving_advice.action"), "dataset_annotation"),
         (action, "trajectory_supervision"),
-    ], provenance, "driving_advice", disagreements, ("dataset_annotation", "trajectory_supervision"))
+        (_get(dataset, "driving_advice.action"), "dataset_annotation"),
+    ], provenance, "driving_advice", disagreements, ("trajectory_supervision", "dataset_annotation"))
     if advice is None:
         raise ValueError("driving_advice needs an action label")
 

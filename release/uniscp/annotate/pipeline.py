@@ -15,7 +15,7 @@ from .grounding import GroundingDinoSamDetector, StubDetector, boxes_from_detect
 from .labels import boxes_from_annotations, geometry_evidence
 from .lidar import cluster_boxes, voxel_clusters
 from .sources import load_calib, load_points, load_sequence_source, resolve
-from .teacher import HTTPTeacherVLM, StubTeacher, prompt_hash
+from .teacher import HTTPTeacherVLM, PROMPT_VERSION, StubTeacher, prompt_hash
 
 
 def _heading(pose):
@@ -97,8 +97,20 @@ def annotate_sequence(sequence, config=None, teacher=None, detector=None, action
 
         teacher_labels = None
         if teacher is not None and files.get("image"):
+            # Paper Section 4.1: the teacher VLM is applied to aligned multimodal
+            # observations, i.e. the camera image plus BEV views of the LiDAR and 4D
+            # radar returns of the same timestamp.
+            teacher_lidar = points if files.get("lidar") and len(points) else None
+            teacher_radar = None
+            if files.get("radar"):
+                try:
+                    teacher_radar = load_points(resolve(base_dir, files["radar"]))
+                except Exception as error:
+                    errors.append({"frame_idx": frame.get("frame_idx"), "stage": "radar_bev",
+                                   "error": str(error)})
             try:
-                teacher_labels = teacher.label(resolve(base_dir, files["image"]), vocab)
+                teacher_labels = teacher.label(resolve(base_dir, files["image"]), vocab,
+                                               lidar_points=teacher_lidar, radar_points=teacher_radar)
             except Exception as error:
                 errors.append({"frame_idx": frame.get("frame_idx"), "stage": "teacher", "error": str(error)})
 
@@ -198,7 +210,7 @@ def annotate_root(source_root, out_root, config=None, teacher=None, detector=Non
         "dropped_no_future": dropped_no_future,
         "teacher": teacher_name or ("none" if teacher is None else type(teacher).__name__),
         "detector": detector_name or ("none" if detector is None else type(detector).__name__),
-        "prompt_version": "uniscp-teacher-v1",
+        "prompt_version": PROMPT_VERSION,
         "prompt_sha256": prompt_hash(vocab),
         "config": config.to_dict(),
         "field_sources": {field: dict(sorted(counter.items())) for field, counter in sorted(field_sources.items())},

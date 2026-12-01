@@ -113,7 +113,7 @@ def test_annotation_is_deterministic(tmp_path):
            (tmp_path / "b" / "city" / "city_seq_01.json").read_bytes()
 
 
-def test_dataset_annotations_override_and_are_logged(tmp_path):
+def test_dataset_annotations_override_appearance_fields_only(tmp_path):
     override = {"annotations": {
         "caption": {"weather": {"condition": "rainy", "illumination": "dusk"},
                     "driving_advice": {"action": "slow down"}},
@@ -123,10 +123,15 @@ def test_dataset_annotations_override_and_are_logged(tmp_path):
     annotate_root(source, str(out), teacher=StubTeacher())
     annotated = json.loads((out / "city" / "city_seq_00.json").read_text())
     frame = annotated["frames"][0]
+    # Appearance-centric fields still prefer the source annotation ...
     assert frame["caption"]["weather"] == {"condition": "rainy", "illumination": "dusk"}
-    assert frame["caption"]["driving_advice"]["action"] == "slow down"
     assert frame["annotation"]["provenance"]["weather"] == "dataset_annotation"
     assert any(item["field"] == "weather" for item in frame["annotation"]["disagreements"])
+    # ... but driving advice is supervised from the future trajectory (paper Section 4.1),
+    # so the source label only shows up as a logged disagreement.
+    assert frame["caption"]["driving_advice"]["action"] == "go straight"
+    assert frame["annotation"]["provenance"]["driving_advice"] == "trajectory_supervision"
+    assert any(item["field"] == "driving_advice" for item in frame["annotation"]["disagreements"])
 
 
 def test_teacher_failure_drops_frames(tmp_path):
