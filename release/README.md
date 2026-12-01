@@ -34,11 +34,6 @@ Both demos synthesize their inputs and can be run as-is.
 
 ## 1. Dataset preparation
 
-> **Pre-built benchmark**: the released archive `uniscp-1.0.0.tar.gz` (123.1 GiB, 227,663 entries)
-> is downloadable from the [Dataset](../README.md#dataset) section of the top-level README.
-> Sections 1–2 below are only needed when regenerating the annotations from the three source
-> datasets; the evaluation in §4 and the loader in §3 work directly on the released archive.
-
 ```bash
 python -m uniscp.annotate.adapters --root /data/TJU4D --subset city --out /data/source
 ```
@@ -173,12 +168,13 @@ Same raw root + seed + version produce byte-identical JSONL.
 
 ### Released metadata
 
-`release/data/` pins the 1.0.0 benchmark metadata: `manifest-1.0.0.json`
-(sha256 of every artifact), `stats-1.0.0.json` (114,463 frames — urban 48,815 /
-rural 30,677 / campus 34,971; train 66,268 / val 22,934 / test 25,261) and
-`splits-1.0.0.json` (19 sequence segments, 11 / 4 / 4). The record file
-`uniscp-1.0.0.jsonl` (112 MB) is regenerated with the pipeline; its checksum is
-recorded in the manifest.
+`release/data/` ships the 1.0.0 benchmark: `uniscp-1.0.0.jsonl.gz` holds all
+114,463 records, `stats-1.0.0.json` the Table 1 counts (urban 48,815 /
+rural 30,677 / campus 34,971; train 66,268 / val 22,934 / test 25,261),
+`splits-1.0.0.json` the 19 sequence segments (11 / 4 / 4) with source frame
+ranges, and `manifest-1.0.0.json` the sha256 of the record file. The sensor
+media is distributed separately as `uniscp-1.0.0.tar.gz` (132 GB); see
+`release/data/README.md`.
 
 ## 4. Evaluation (§5.2)
 

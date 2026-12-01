@@ -8,15 +8,19 @@
       "bytes": 490,
       "sha256": "4ac0efe0c8b5dbaecde9e46c257bbfb52782031fff20dd35fdbefd6a55b9b3c7"
     },
-    "uniscp-1.0.0.jsonl": {
-      "bytes": 146409146,
-      "sha256": "fde80eb3d103dc162fcb5f2127e3dd5fadc1958de00d52e1b48da2f2b14a2572"
+    "uniscp-1.0.0.jsonl.gz": {
+      "bytes": 12986274,
+      "sha256": "c5744dea4663dab4dd924499001abbfd7a8651a2da94594561e5f3e544446ba5"
     }
   },
   "frames_with_dynamic_participants": 43092,
+  "media_package": {
+    "bytes": 132162965612,
+    "name": "uniscp-1.0.0.tar.gz",
+    "sha256": "d171705f5a3878ced1a108a0aa5ca056099f5c923948ba0da1679d339509762f"
+  },
   "name": "UniSCP Benchmark",
   "paper": "FusionXDrive",
-  "path_convention": "sensors are relative to the dataset root (TJU4D/ , MSC_RADAR/ , NTU4DRADLM/)",
   "splits": {
     "test": 25261,
     "train": 66268,
@@ -29,6 +33,11 @@
   },
   "total_frames": 114463,
   "total_sequences": 19,
+  "uncompressed_record_file": {
+    "bytes": 146409146,
+    "name": "uniscp-1.0.0.jsonl",
+    "sha256": "fde80eb3d103dc162fcb5f2127e3dd5fadc1958de00d52e1b48da2f2b14a2572"
+  },
   "version": "1.0.0",
   "waypoint_offsets": [
     0.5,
