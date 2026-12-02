@@ -1,6 +1,6 @@
 # Training Guide
 
-## Three-Stage Training Protocol (Paper)
+## Three-Stage Training Protocol
 
 FusionXDrive is designed with a three-stage progressive training strategy:
 
