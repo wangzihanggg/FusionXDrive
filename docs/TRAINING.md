@@ -20,8 +20,7 @@ python scripts/train_vqa.py \
     --gradient_accumulation_steps 8 \
     --learning_rate 5e-6 \
     --num_epochs 10 \
-    --lora_r 16 --lora_alpha 32 \
-    --sequences RURAL_A0 RURAL_A1 RURAL_A2 RURAL_B0 RURAL_B1 RURAL_B2
+    --lora_r 16 --lora_alpha 32 
 ```
 
 ### Stage 2: Routing Learning
@@ -62,7 +61,6 @@ CUDA_VISIBLE_DEVICES=0,1 torchrun --nproc_per_node=2 scripts/train_planning.py -
     --learning_rate 1e-4 \
     --num_epochs 10 \
     --planning_loss_weight 2.0 \
-    --sequences RURAL_A0
 ```
 
 ## Hyperparameters
@@ -90,7 +88,6 @@ CUDA_VISIBLE_DEVICES=0,1 torchrun --nproc_per_node=2 scripts/train_planning.py -
 python scripts/evaluate_vqa.py \
     --model_path save/stage1_captioning/final_model \
     --data_root ./UNISCP \
-    --sequences RURAL_A0 RURAL_A1 RURAL_A2 \
     --num_samples 100 \
     --output_file results/stage1_vqa_eval.json
 ```
@@ -103,7 +100,6 @@ Metrics: BLEU-1/2/3/4, BERTScore, Field Accuracy, METEOR, ROUGE-L, CIDEr
 python scripts/evaluate_planning.py \
     --model_path save/stage3_planning/final_model \
     --data_root ./UNISCP \
-    --sequences RURAL_A0 RURAL_A1 RURAL_A2 \
     --num_samples 100 \
     --output_file results/stage2_full_eval.json
 ```
