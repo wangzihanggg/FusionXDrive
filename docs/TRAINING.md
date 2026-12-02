@@ -65,16 +65,6 @@ CUDA_VISIBLE_DEVICES=0,1 torchrun --nproc_per_node=2 scripts/train_planning.py -
     --sequences RURAL_A0
 ```
 
-## Open-Source Status
-
-| Stage | Paper Description | Public Code | Notes |
-|-------|------------------|-------------|-------|
-| Stage 1 | Captioning warm-up | `scripts/train_vqa.py` | Full implementation |
-| Stage 2 | Routing learning (sensor dropout + pseudo labels) | `scripts/train_routing.py` | Full implementation |
-| Stage 3 | Diffusion planner training | `scripts/train_planning.py --stage 2` | Full implementation |
-
-Each stage is run separately: stage 2 writes `router_final.pt`, which stage 3 loads on top of the stage-1 checkpoint.
-
 ## Hyperparameters
 
 | Parameter | Stage 1 (Captioning) | Stage 3 (Planning) |
