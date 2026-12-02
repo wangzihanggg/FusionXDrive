@@ -45,9 +45,6 @@ tar -xzf uniscp-1.0.0.tar.gz
 python uniscp-1.0.0/examples/load_records.py uniscp-1.0.0/benchmark/uniscp-1.0.0.jsonl.gz
 ```
 
-If the share delivers split volumes (`part-01` … `part-07`), concatenate them
-first: `cat uniscp-1.0.0.tar.gz.part-* > uniscp-1.0.0.tar.gz`.
-
 ## Project Structure
 
 ```
@@ -102,8 +99,6 @@ pip install -e .
 
 ### Data Preparation
 
-> **Note**: The pre-built benchmark is downloadable from the [Dataset](#dataset) section above. It can also be regenerated from scratch with the released pipeline under `release/`; the structure below is what that generator emits.
-
 Expected dataset structure under `UNISCP/`:
 
 ```
@@ -132,8 +127,7 @@ python scripts/train_vqa.py \
     --batch_size 4 \
     --gradient_accumulation_steps 8 \
     --learning_rate 5e-6 \
-    --num_epochs 10 \
-    --sequences RURAL_A0 RURAL_A1 RURAL_A2
+    --num_epochs 10 
 ```
 
 **Stage 2: Routing Learning**
@@ -177,8 +171,7 @@ python scripts/train_planning.py --stage 2 \
 ```bash
 python scripts/inference_vqa.py \
     --model_path save/stage1_captioning/final_model \
-    --data_root ./UNISCP \
-    --sequence RURAL_A0 \
+    --data_root ./UNISCP 
     --frame_idx 000100
 ```
 
@@ -188,14 +181,12 @@ python scripts/inference_vqa.py \
 # VQA only (after Stage 1)
 python scripts/evaluate_vqa.py \
     --model_path save/stage1_captioning/final_model \
-    --data_root ./UNISCP \
-    --sequences RURAL_A0
+    --data_root ./UNISCP 
 
 # VQA + Planning (after Stage 3)
 python scripts/evaluate_planning.py \
     --model_path save/stage3_planning/final_model \
-    --data_root ./UNISCP \
-    --sequences RURAL_A0
+    --data_root ./UNISCP 
 ```
 
 ## Model Details
