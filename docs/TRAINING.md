@@ -92,14 +92,6 @@ Each stage is run separately: stage 2 writes `router_final.pt`, which stage 3 lo
 | Optimizer | AdamW | AdamW |
 | Weight decay | 0.01 | 0.01 |
 
-## Dataset Configuration
-
-### Supported Datasets
-
-| Dataset | Modalities | Waypoints | Symbolic Link | Status |
-|---------|-----------|-----------|---------------|
-| UNISCP | RGB + LiDAR + 4D Radar | 1s, 2s, 5s, 10s | `ln -s /data/UNISCP ./UNISCP` | 待发布 |
-
 ## Evaluation
 
 ### VQA-only Evaluation
